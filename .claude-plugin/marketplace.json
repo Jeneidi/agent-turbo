@@ -1,12 +1,12 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
-  "name": "agent-turbo",
+  "name": "turbofleet",
   "owner": {
     "name": "Mohammad Jeneidi"
   },
   "plugins": [
     {
-      "name": "agent-turbo",
+      "name": "turbofleet",
       "description": "Make every Claude Code subagent 2.5-3x more token-efficient with four dispatch rules.",
       "source": "./"
     }
