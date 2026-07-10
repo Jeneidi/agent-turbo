@@ -1,9 +1,9 @@
 ---
-name: turbofleet
+name: agent-turbo
 description: Use whenever dispatching any subagent, worker, or Task tool call, orchestrating multiple agents, running parallel agents, or asked to make agents more efficient, cheaper, or faster. Applies four dispatch rules that cut redundant state-inspection tokens from subagent sessions.
 ---
 
-# TurboFleet
+# Agent Turbo
 
 Four rules that make any subagent fleet cheaper and faster. Domain-agnostic — apply them to browser automation, file editing, build/test loops, API workers, anything dispatched as a subagent.
 

@@ -1,12 +1,12 @@
-# TurboFleet
+# Agent Turbo
 
 Four dispatch rules that make any Claude Code subagent fleet 2.5–3× cheaper. Zero config.
 
 ## Install
 
 ```
-/plugin marketplace add Jeneidi/turbofleet
-/plugin install turbofleet@turbofleet
+/plugin marketplace add Jeneidi/agent-turbo
+/plugin install agent-turbo@agent-turbo
 ```
 
 ## The four rules

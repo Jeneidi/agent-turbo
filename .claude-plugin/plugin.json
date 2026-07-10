@@ -1,5 +1,5 @@
 {
-  "name": "turbofleet",
+  "name": "agent-turbo",
   "version": "1.0.0",
   "description": "Make every Claude Code subagent 2.5-3x more token-efficient with four dispatch rules.",
   "author": {

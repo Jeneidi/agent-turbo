@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"TurboFleet active: apply the four dispatch rules to every subagent brief you write. 1) Batch actions - chain every action executable from the current known state into one tool call. 2) Fetch state only on transitions - re-inspect state only after something actually changed. 3) Fuse pipeline stages - when stage B consumes stage A output in the same domain, one worker does both in one run. 4) Inline cold-start briefs - every path, command, rule, and datum a worker needs goes in its brief. Never cut verification steps.\"}}'"
+            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"Agent Turbo active: apply the four dispatch rules to every subagent brief you write. 1) Batch actions - chain every action executable from the current known state into one tool call. 2) Fetch state only on transitions - re-inspect state only after something actually changed. 3) Fuse pipeline stages - when stage B consumes stage A output in the same domain, one worker does both in one run. 4) Inline cold-start briefs - every path, command, rule, and datum a worker needs goes in its brief. Never cut verification steps.\"}}'"
           }
         ]
       }
