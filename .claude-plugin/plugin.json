@@ -1,7 +1,7 @@
 {
   "name": "agent-turbo",
   "version": "1.0.0",
-  "description": "Make every Claude Code subagent 2.5-3x more token-efficient with four dispatch rules.",
+  "description": "Give Claude Code subagents rules for grouping actions and avoiding repeated state checks.",
   "author": {
     "name": "Mohammad Jeneidi"
   }

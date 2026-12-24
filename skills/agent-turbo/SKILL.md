@@ -1,21 +1,13 @@
 ---
 name: agent-turbo
-description: Use whenever dispatching any subagent, worker, or Task tool call, orchestrating multiple agents, running parallel agents, or asked to make agents more efficient, cheaper, or faster. Applies four dispatch rules that cut redundant state-inspection tokens from subagent sessions.
+description: Use when writing Claude Code subagent briefs to group actions and avoid repeated state checks.
 ---
 
 # Agent Turbo
 
-Four rules that make any subagent fleet cheaper and faster. Domain-agnostic — apply them to browser automation, file editing, build/test loops, API workers, anything dispatched as a subagent.
+Include these four rules in each subagent brief.
 
-## The four rules
-
-1. **Batch actions** — chain every action executable from the current known state into ONE tool call (`cmd1 && cmd2 && cmd3`); never one tool call per micro-step.
-2. **Fetch state only on transitions** — re-inspect state (page snapshot, file re-read, status poll) only after something actually changed: navigation, submit, build, write. Never re-inspect unchanged state.
-3. **Fuse pipeline stages** — when stage B consumes stage A's output in the same domain (scan→apply, build→test, fetch→transform), one worker does both in one run; no orchestrator round-trip between stages.
-4. **Inline cold-start briefs** — every path, command, rule, and datum a worker needs goes in its brief; a worker should never spend turns re-deriving context.
-
-**Guard:** these rules remove redundant INSPECTION, never required VERIFICATION (confirmation banners, post-write checks, test runs stay sacred).
-
-## Instruction
-
-When dispatching ANY subagent, include the four rules verbatim in its brief.
+1. **Batch actions.** Group steps only when the current state tells you what to do next. Use `cmd1 && cmd2` for dependent shell commands. If a tool, file read or model call fails, stop dependent steps and report the failure.
+2. **Skip redundant checks.** Reuse a snapshot only while it is current. Check again after changes or when the outcome is uncertain. Keep confirmation checks, post-write checks and test runs. Report missing confirmation as unverified. Check whether a timed-out action took effect before retrying.
+3. **Combine related steps.** Let one worker handle both stages when the second uses the first result and no separate review is required.
+4. **Give workers context.** Include the paths, commands, constraints and inputs they need. Name the credential source. Never include secrets in a brief.
