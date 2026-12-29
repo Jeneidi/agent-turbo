@@ -9,7 +9,8 @@ def tokens(r): return r["input"] + r["cache_write"] + r["cache_read"] + r["outpu
 
 
 def load(path):
-    rows = [json.loads(l) for l in open(path)]
+    with open(path) as f:
+        rows = [json.loads(l) for l in f]
     by = collections.defaultdict(list)
     for r in rows:
         by[r["arm"], r["task"]].append(r)

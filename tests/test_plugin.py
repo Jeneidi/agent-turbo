@@ -90,6 +90,23 @@ class HookTests(unittest.TestCase):
         self.assertIsNone(self.bash("\n".join(str(i) for i in range(400))))
 
 
+class ResultTests(unittest.TestCase):
+    def test_readme_numbers_come_from_the_saved_runs(self):
+        import analyze
+        rows, by = analyze.load(ROOT / "bench/results/final.jsonl")
+        tasks_run = sorted({r["task"] for r in rows})
+        self.assertEqual((len(rows), len(tasks_run)), (480, 40))
+        readme = (ROOT / "README.md").read_text()
+        point, low, high = analyze.saving(by, "none", "v2", tasks_run, analyze.tokens)
+        self.assertIn(f"**{point:.0%} fewer tokens**", readme)
+        self.assertIn(f"{1 / (1 - point):.1f} times as much work per token", readme)
+        self.assertIn(f"{int(low * 100)}% to {int(high * 100)}%", readme)
+        for arm in ("none", "efficient", "v1", "v2"):
+            passed = sum(r["ok"] for r in rows if r["arm"] == arm)
+            self.assertIn(f"| {passed}/120 |", readme)
+            self.assertIn(f"{analyze.per_pass(by, arm, tasks_run, analyze.tokens):,.0f}", readme)
+
+
 class HelperTests(unittest.TestCase):
     def watch(self, *a):
         return subprocess.run([ROOT / "bin/turbo-watch", *a], capture_output=True, text=True)

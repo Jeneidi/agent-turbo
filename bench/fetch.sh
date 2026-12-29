@@ -5,10 +5,10 @@ out=${1:?usage: fetch.sh DATA_DIR}
 mkdir -p "$out/loghub" "$out/repos"
 rev=dd61d0952749ee7963bde24220d1be5ede023033
 for s in Android Apache BGL HDFS HPC Hadoop HealthApp Linux OpenSSH OpenStack Proxifier Spark Thunderbird Zookeeper; do
-  curl -sfL "https://raw.githubusercontent.com/logpai/loghub/$rev/$s/${s}_2k.log" -o "$out/loghub/$s.log"
+  curl -sfL --retry 6 --retry-all-errors "https://raw.githubusercontent.com/logpai/loghub/$rev/$s/${s}_2k.log" -o "$out/loghub/$s.log"
 done
 while read -r name repo tag; do
-  [ -d "$out/repos/$name" ] || git clone -q --depth 1 --branch "$tag" "https://github.com/$repo" "$out/repos/$name"
+  [ -d "$out/repos/$name" ] || git -c advice.detachedHead=false clone -q --depth 1 --branch "$tag" "https://github.com/$repo" "$out/repos/$name"
   rm -rf "${out:?}/repos/$name/.git"
 done <<'LIST'
 semver python-semver/python-semver 3.0.2
