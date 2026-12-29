@@ -14,7 +14,13 @@ OPS = {"dev": ["rollout1", "policy1", "rollout2"],
        "final": [f"rollout{i}" for i in range(11, 16)] + [f"policy{i}" for i in range(11, 16)]}
 
 
+# Follow-up set, written after the final run: the same form types with new records whose dates make sense (see PLAN.md).
+FOLLOWUP = [f"{f}{i}" for f in ("clinic", "shipping", "event", "expense", "rental") for i in (3, 4)]
+
+
 def ids(split):
+    if split == "followup":
+        return [f"forms/{n}" for n in FOLLOWUP]
     return [f"{fam}/{n}" for fam, t in (("repair", REPAIR), ("logs", LOGS), ("forms", FORMS), ("ops", OPS)) for n in t[split]]
 
 
@@ -296,6 +302,11 @@ def form_records(name, n=2):
                     d[k] = " ".join(r.choice(WORDS) for _ in range(9)).capitalize() + "."
                 else:
                     d[k] = f"{r.choice(WORDS)} {r.choice(WORDS)}".title()
+        if name[-1:] in "34":            # follow-up set only: born in the past, back after departure
+            if "birth" in d:
+                d["birth"] = f"{r.randint(1950, 2005)}{d['birth'][4:]}"
+            if "back" in d:
+                d["back"] = f"2028{d['back'][4:]}"
         out.append(d)
     return out
 

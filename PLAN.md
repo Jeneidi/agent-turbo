@@ -49,3 +49,14 @@ Second model, secondary: Claude Sonnet 5.6, `none` against `v2`, the same 40 tas
 One look: if the plugin changes after the final run, that run is spent and new tasks are needed.
 
 Spend cap: $30 at list price for everything.
+
+## After the final run (2026-12-29)
+
+The final run is reported as it came out. The plugin was not changed after it.
+
+Reading the failed runs showed two mistakes in the benchmark itself, which hit all arms:
+
+* The random form records contain impossible dates (a return before the departure in both expense tasks, birth dates in the future in the clinic tasks). Some runs stopped before submitting and asked, which is sensible, but counts as failed. All 7 failed `v2` form runs are of this kind.
+* The Hadoop question about distinct `attempt_` ids has two fair readings, 14 or 15.
+
+Follow-up, written before running it: 10 new form tasks (`tasks.ids("followup")`), the same five form types with new records and dates that make sense, `none` against `v2`, 3 repeats, same model and same frozen plugin. It answers one question: does `v2` pass forms as often as no plugin when the data is sound? It does not replace the headline number.

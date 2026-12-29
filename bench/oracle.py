@@ -5,7 +5,7 @@ from pathlib import Path
 import tasks
 
 data, bad = sys.argv[1], 0
-for tid in tasks.ids("dev") + tasks.ids("final"):
+for tid in tasks.ids("dev") + tasks.ids("final") + tasks.ids("followup"):
     fam, name = tid.split("/")
     with tempfile.TemporaryDirectory() as d:
         w = Path(d) / "work"
