@@ -86,10 +86,12 @@ def repo(name, data):
 
 
 def pick_mutations(name, data):
-    """Seeded choice: the first two mutations, in different functions, that each break 1 to 40 tests."""
-    cache = Path(data) / f"mutations-{name}.json"
-    if cache.exists():
-        return json.loads(cache.read_text())
+    """Seeded choice: the first two mutations, in different functions, that each break 1 to 40 tests.
+    The picks are saved, because a slow computer can time out a test run and change them. Delete mutations.json to search again."""
+    saved = HERE / "mutations.json"
+    known = json.loads(saved.read_text()) if saved.exists() else {}
+    if name in known:
+        return known[name]
     src, tmp = repo(name, data), Path(data) / f"tmp-{name}"
     cand = candidates(src)
     random.Random(f"agent-turbo-{name}").shuffle(cand)
@@ -106,7 +108,7 @@ def pick_mutations(name, data):
             chosen.append(m)
         if len(chosen) == 2:
             break
-    cache.write_text(json.dumps(chosen))
+    saved.write_text(json.dumps({**known, name: chosen}))
     return chosen
 
 

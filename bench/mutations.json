@@ -1,0 +1,18 @@
+{
+  "semver": [["src/semver/version.py", 516, 26, 34, " is ", "__getitem__"], ["src/semver/version.py", 452, 16, 20, " != ", "next_version"]],
+  "sortedcontainers": [["sortedcontainers/sortedlist.py", 1558, 25, 29, " is not ", "comparer"], ["sortedcontainers/sortedlist.py", 1665, 47, 51, " != ", "_check"]],
+  "tomli": [["src/tomli/_parser.py", 401, 11, 15, " != ", "parse_key_part"], ["src/tomli/_parser.py", 423, 25, 28, " - ", "parse_array"]],
+  "semver2": [["src/semver/version.py", 515, 56, 59, " <= ", "__getitem__"], ["src/semver/version.py", 141, 33, 38, " or ", "_nat_cmp"]],
+  "sortedcontainers2": [["sortedcontainers/sortedlist.py", 2599, 35, 39, " < ", "_check"], ["sortedcontainers/sortedlist.py", 1265, 28, 31, " + ", "count"]],
+  "tomli2": [["src/tomli/_parser.py", 186, 19, 23, " not in ", "is_"], ["src/tomli/_parser.py", 170, 19, 27, " in ", "set"]],
+  "more-itertools": [["more_itertools/recipes.py", 870, 61, 64, " - ", "sieve"], ["more_itertools/more.py", 4182, 27, 30, " >= ", "_chunked_even_finite"]],
+  "inflection": [["inflection/__init__.py", 167, 32, 35, " - ", "camelize"], ["inflection/__init__.py", 101, 26, 30, " != ", "_irregular"]],
+  "tabulate": [["tabulate/__init__.py", 2561, 34, 38, " is not ", "_wrap_chunks"], ["tabulate/__init__.py", 2657, 16, 20, " not in ", "_main"]],
+  "parse": [["parse.py", 765, 17, 21, " != ", "_handle_field"], ["parse.py", 233, 15, 19, " != ", "date_convert"]],
+  "cachetools": [["src/cachetools/__init__.py", 663, 21, 25, " is not ", "decorator"], ["src/cachetools/__init__.py", 474, 30, 35, " or ", "expire"]],
+  "boltons": [["boltons/mathutils.py", 166, 24, 32, " in ", "__init__"], ["boltons/ioutils.py", 444, 34, 37, " - ", "seek"]],
+  "sqlparse": [["sqlparse/filters/reindent.py", 155, 34, 42, " is ", "_process_identifierlist"], ["sqlparse/engine/grouping.py", 374, 19, 24, " or ", "group_functions"]],
+  "click": [["src/click/core.py", 2904, 25, 33, " is ", "resolve_envvar_value"], ["src/click/core.py", 2534, 38, 46, " in ", "__init__"]],
+  "mistune": [["src/mistune/renderers/markdown.py", 118, 27, 30, " - ", "block_html"], ["src/mistune/plugins/ruby.py", 78, 23, 26, " - ", "render_ruby"]],
+  "xmltodict": [["xmltodict.py", 144, 35, 39, " and ", "endElement"], ["xmltodict.py", 172, 21, 25, " is not ", "push_data"]]
+}
