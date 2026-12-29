@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Fill a multi-page web form in one call, with a real browser (needs agent-browser on PATH).
+
+turbo-form ANSWERS.json [--url URL] [--submit]
+
+ANSWERS.json is an object {"field label": "value"}, or a list of them to fill the form once per object (needs --url).
+Checkbox values are true or false. "" means the question does not apply.
+Every page is filled, checked and continued. It stops and says why when a question has no answer, an answer finds no
+matching option, or the page shows an error. Without --submit it stops before the final button. With --submit it first
+checks that every answer is on the review page, when there is one, then submits and prints the result page.
+A list stops at the first record with a problem, so nothing is submitted twice: fix the answers and pass only the rest.
+"""
+import argparse, json, re, subprocess, sys, time
+
+SCAN = r"""(()=>{const vis=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!='hidden'};
+const txt=e=>e?(e.innerText||e.textContent||'').trim().replace(/\s+/g,' '):'';
+const byId=s=>(s||'').split(/\s+/).map(i=>txt(document.getElementById(i))).join(' ').trim();
+const own=e=>{if(e.getAttribute('aria-label'))return e.getAttribute('aria-label');const a=byId(e.getAttribute('aria-labelledby'));if(a)return a;
+ const l=e.labels&&e.labels[0];if(l){const c=l.cloneNode(true);c.querySelectorAll('select,textarea,input,option').forEach(x=>x.remove());return c.textContent.trim().replace(/\s+/g,' ')}return e.placeholder||e.name||e.id||''};
+const group=e=>{const g=e.closest('fieldset,[role=radiogroup],[role=group]');return g?(txt(g.querySelector('legend'))||g.getAttribute('aria-label')||byId(g.getAttribute('aria-labelledby'))):''};
+const f=[...document.querySelectorAll('input,select,textarea')].filter(e=>vis(e)&&!e.disabled&&!['hidden','submit','button','image','reset','search'].includes(e.type)&&!e.closest('nav,footer,[role=search]'));
+f.forEach((e,i)=>e.setAttribute('data-turbo',i));
+const b=[...document.querySelectorAll('button,input[type=submit],[role=button]')].filter(e=>vis(e)&&!e.closest('nav,footer,[role=search]'));
+b.forEach((e,i)=>e.setAttribute('data-turbo-b',i));
+return JSON.stringify({url:location.href,text:txt(document.querySelector('main')||document.body),
+ alerts:[...document.querySelectorAll('[role=alert],[aria-invalid=true]')].filter(vis).map(e=>{const w=e.closest('label,fieldset,div,p');return (txt(w)||txt(e)).slice(0,200)}).filter(Boolean),
+ fields:f.map((e,i)=>({i,type:e.tagName=='SELECT'?'select':e.tagName=='TEXTAREA'?'textarea':e.type,label:own(e),group:e.type=='radio'||e.type=='checkbox'?group(e):'',value:e.value,shown:e.tagName=='SELECT'&&e.selectedOptions[0]?e.selectedOptions[0].text.trim():'',checked:!!e.checked,required:e.required||e.getAttribute('aria-required')=='true',options:e.tagName=='SELECT'?[...e.options].map(o=>o.text.trim()):[]})),
+ buttons:b.map((e,i)=>({i,text:txt(e)||e.value||''}))})})()"""
+GO = re.compile(r"^(start|begin|next|continue|save (and|&) continue|proceed|review)\b", re.I)
+END = re.compile(r"^(submit|send|finish|confirm|complete|apply|register|book|place)\b", re.I)
+
+
+class Stop(Exception):
+    pass
+
+
+def ab(*a):
+    r = subprocess.run(["agent-browser", *a], capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        raise Stop(f"agent-browser {a[0]} failed: {(r.stderr or r.stdout).strip()[:300]}")
+    return r.stdout
+
+
+def scan():
+    for wait in (0, .3, 1, 2):          # a page that is still loading can drop the call
+        time.sleep(wait)
+        try:
+            d = json.JSONDecoder().raw_decode(re.search(r'"\{.*|\{.*', ab("eval", SCAN), re.S)[0])[0]
+            return json.loads(d) if isinstance(d, str) else d
+        except (ValueError, TypeError, Stop) as e:
+            err = e
+    raise Stop(f"could not read the page: {err}")
+
+
+def norm(s):
+    return re.sub(r"[^a-z0-9]+", " ", str(s).lower().replace("(optional)", "")).strip()
+
+
+def truth(v):
+    return norm(v) in ("true", "yes", "checked", "on", "1")
+
+
+def step(f, page, ans):
+    """The browser command that brings one field to its answer, or None when it is already right."""
+    sel, kind = f'[data-turbo="{f["i"]}"]', f["type"]
+    ask = f["group"] if kind == "radio" else f["label"]
+    if norm(ask) not in ans:
+        peers = [x for x in page["fields"] if kind == "radio" and x["type"] == kind and x["group"] == f["group"]]
+        if any(x["checked"] for x in peers) or kind == "checkbox" and not f["required"] or kind not in ("radio", "checkbox") and f["value"]:
+            return None                  # already answered on the page, or an optional box
+        raise Stop(f"no answer for the question {ask!r}" + (f", options: {f['options'] or [x['label'] for x in peers]}" if f["options"] or peers else ""))
+    v = ans[norm(ask)]
+    if kind == "radio":
+        names = [x["label"] for x in page["fields"] if x["type"] == kind and x["group"] == f["group"]]
+        if norm(v) not in map(norm, names):
+            raise Stop(f"{ask!r} has no option {v!r}, it has {names}")
+        return ("check", sel) if norm(v) == norm(f["label"]) and not f["checked"] else None
+    if kind == "checkbox":
+        return ("check" if truth(v) else "uncheck", sel) if truth(v) != f["checked"] else None
+    if kind == "select":
+        hit = [o for o in f["options"] if norm(o) == norm(v)]
+        if not hit:
+            raise Stop(f"{ask!r} has no option {v!r}, it has {f['options']}")
+        return ("select", sel, hit[0]) if f["shown"] != hit[0] else None
+    if kind == "file":
+        return ("upload", sel, str(v)) if not f["value"] else None
+    return ("fill", sel, str(v)) if f["value"] != str(v) else None
+
+
+def fill_page(ans):
+    """Look, fill, look again until every visible question holds its answer. An answer can reveal another question."""
+    tries = {}
+    while True:
+        page, dirty = scan(), False
+        for f in page["fields"]:
+            cmd = step(f, page, ans)
+            if cmd:
+                k = (f["type"], f["group"], f["label"])
+                tries[k] = tries.get(k, 0) + 1
+                if tries[k] > 3:
+                    raise Stop(f"{f['label']!r} does not keep the value {cmd[-1]!r}, it shows {f['value']!r}")
+                ab(*cmd)
+                dirty = True
+                if cmd[0] != "fill":
+                    break                # the page may have changed, so number the fields again
+        if not dirty:
+            return page
+
+
+def run(raw, submit):
+    ans = {norm(k): v for k, v in raw.items()}
+    for n in range(1, 26):
+        page = fill_page(ans)
+        nxt = [b for b in page["buttons"] if GO.match(b["text"])]
+        end = [b for b in page["buttons"] if END.match(b["text"])]
+        final = not nxt
+        if final and len(end) != 1:
+            raise Stop(f"cannot tell which button to press: {[b['text'] for b in page['buttons']]}. Page: {page['text'][:1500]}")
+        button = end[0] if final else nxt[-1]
+        if final:
+            if not page["fields"]:
+                miss = [k for k, v in raw.items() if isinstance(v, str) and norm(v) not in ("", "checked", "not checked") and norm(v) not in norm(page["text"])]
+                if miss:
+                    raise Stop(f"the review page does not show the answers for {miss}. Page: {page['text'][:1500]}")
+            if not submit:
+                return f"READY, not submitted. {n} pages done, the next button is {button['text']!r}. Page: {page['text'][:1500]}"
+        ab("click", f'[data-turbo-b="{button["i"]}"]')
+        for _ in range(20):
+            after = scan()
+            changed = (after["url"], after["text"]) != (page["url"], page["text"])
+            if changed:
+                break
+            time.sleep(.25)
+        sent = "The final button was pressed, check whether it went through before trying again: " if final else ""
+        if after["alerts"]:
+            raise Stop(f"{sent}after {button['text']!r} the page shows errors: {after['alerts']}")
+        if not changed:
+            raise Stop(f"{sent}nothing changed after {button['text']!r}. Page: {after['text'][:1500]}")
+        if final:
+            return f"SUBMITTED. Result page: {after['text'][:1500]}"
+    raise Stop("more than 25 pages")
+
+
+def main():
+    p = argparse.ArgumentParser(usage=__doc__)
+    p.add_argument("answers")
+    p.add_argument("--url")
+    p.add_argument("--submit", action="store_true")
+    a = p.parse_args()
+    data = json.load(sys.stdin if a.answers == "-" else open(a.answers))
+    many = data if isinstance(data, list) else [data]
+    if len(many) > 1 and not a.url:
+        p.error("a list needs --url")
+    for i, ans in enumerate(many, 1):
+        try:
+            if a.url:
+                ab("open", a.url)
+            print(f"[{i}/{len(many)}] {run(ans, a.submit)}", flush=True)
+        except Stop as e:
+            print(f"[{i}/{len(many)}] STOPPED. {e}")
+            if len(many) > 1:
+                print(f"Records before number {i} are done, the ones after it were not started. Pass only what is left.")
+            sys.exit(3)
+
+
+if __name__ == "__main__":
+    main()

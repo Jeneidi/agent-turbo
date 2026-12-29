@@ -1,14 +1,14 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "agent-turbo",
-  "description": "Agent Turbo provides instructions for writing Claude Code subagent briefs.",
+  "description": "Agent Turbo helps Claude Code agents finish the same work in fewer requests.",
   "owner": {
     "name": "Mohammad Jeneidi"
   },
   "plugins": [
     {
       "name": "agent-turbo",
-      "description": "Give Claude Code subagents rules for grouping actions and avoiding repeated state checks.",
+      "description": "Finish the same agent work in fewer requests: shared rules, attached files, unchanged-output diffs, and one-call helpers for waiting, web forms and failing tests.",
       "source": "./"
     }
   ]

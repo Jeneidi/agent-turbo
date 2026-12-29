@@ -1,7 +1,7 @@
 {
   "name": "agent-turbo",
-  "version": "1.0.0",
-  "description": "Give Claude Code subagents rules for grouping actions and avoiding repeated state checks.",
+  "version": "2.0.0",
+  "description": "Finish the same agent work in fewer requests: shared rules, attached files, unchanged-output diffs, and one-call helpers for waiting, web forms and failing tests.",
   "author": {
     "name": "Mohammad Jeneidi"
   }

@@ -1,0 +1,5 @@
+#!/bin/sh
+# turbo-test [PYTEST ARGS]: run pytest, and on failure also print each distinct error and the source of the
+# functions most linked to the failures. Uses the python on PATH, or $PYTHON. Same exit code as pytest.
+here=$(CDPATH= cd -- "$(dirname -- "$0")/../lib" && pwd)
+PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$here" exec "${PYTHON:-python}" -m pytest -p turbo_locate -q --tb=no --no-header -p no:warnings "$@" -rN
