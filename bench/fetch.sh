@@ -77,4 +77,5 @@ else
   "$out/venv/bin/python" -m pip install -q --no-deps -r "$here/requirements.txt"
 fi
 # Real GitHub issues from SWE-rebench (CC BY 4.0), each with its own environment. Needs uv.
-python3 "$here/issues.py" "$out"
+# Only those of the final test. For the development ones: python3 bench/issues.py DATA_DIR
+python3 "$here/issues.py" "$out" $(cd "$here" && python3 -B -c "import tasks; print(*tasks.SPLIT['final']['issue'])")
