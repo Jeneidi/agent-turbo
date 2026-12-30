@@ -6,6 +6,8 @@ import hashlib, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time, 
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# Three old projects import pkg_resources, which newer setuptools versions no longer have. The advisory for this version (GHSA-h35f-9h28-mq5c) is about building source packages, and nothing is built here.
+OLD_SETUPTOOLS = ("mhostetter__galois-361", "ResearchObject__ro-crate-py-163", "alanmcruickshank__sqlfluff-336")
 API = "https://datasets-server.huggingface.co/filter?"
 
 
@@ -29,7 +31,7 @@ def pins(r):
     """The published environment without the project itself, which would hand over a second copy of the code."""
     name = r["repo"].split("/")[1].lower().replace("_", "-")
     lines = [l.strip() for l in r["requirements"].splitlines()]
-    return [l for l in lines if re.match(r"[\w.\[\]-]+(==|$)", l) and l.split("==")[0].lower().replace("_", "-") not in (name, "pip", "setuptools", "wheel")] + ["setuptools==80.9.0"]
+    return [l for l in lines if re.match(r"[\w.\[\]-]+(==|$)", l) and l.split("==")[0].lower().replace("_", "-") not in (name, "pip", "setuptools", "wheel")] + ["setuptools==80.9.0"] * (r["instance_id"] in OLD_SETUPTOOLS)
 
 
 def prepare(iid, data, r=None):

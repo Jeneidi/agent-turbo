@@ -2,7 +2,7 @@
 import argparse, collections, json, math, random, statistics
 
 # list prices in dollars per million tokens: input, 1 hour cache write, cache read, output
-PRICE = {"claude-haiku-5-5": (.1, .2, .01, .5)}
+PRICE = {"claude-haiku-5-5": (.1, .2, .01, .5), "claude-sonnet-5-6": (2, 4, .1, 10)}
 
 
 def tokens(r): return r["input"] + r["cache_write"] + r["cache_read"] + r["output"]
