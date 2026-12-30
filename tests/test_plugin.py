@@ -28,6 +28,34 @@ class PluginTests(unittest.TestCase):
         self.assertFalse((ROOT / "hooks").exists())
 
 
+class ResultTests(unittest.TestCase):
+    def test_readme_numbers_come_from_the_saved_runs(self):
+        import analyze as an
+        path, readme = ROOT / "bench/results/final.jsonl", (ROOT / "README.md").read_text()
+        rows, by = an.load(path)
+        everything = sorted({r["task"] for r in rows})
+        main, forms = [t for t in everything if not t.startswith("wizard")], [t for t in everything if t.startswith("wizard")]
+        self.assertEqual((len(main), len(forms)), (42, 6))
+        for ts, runs in ((main, 2), (forms, 1)):
+            self.assertEqual({len(by[arm, t]) for t in ts for arm in ("none", "short", "strip", "v5")}, {runs})
+        cost, show = an.MEASURES["listed cost"], lambda x: "{:.0%} ({:.0%} to {:.0%})".format(*x)
+        head = readme[:readme.index("## Install")]
+        for base in ("none", "short"):
+            for f in (an.tokens, cost):
+                point, low, high = an.saving(by, base, "v5", main, f)
+                self.assertIn(f"{point:.0%}", head)
+                self.assertIn(f"{low:.0%} to {high:.0%}", head)
+        for arm in ("none", "v4", "short", "strip", "v5"):
+            self.assertIn(f"| {sum(r['ok'] for t in main for r in by[arm, t])}/{sum(len(by[arm, t]) for t in main)} |", readme)
+            self.assertIn(f"{an.per_pass(by, arm, main, an.tokens):,.0f}", readme)
+        for fam in sorted({t.split("/")[0] for t in everything}):
+            ts = [t for t in everything if t.startswith(fam + "/")]
+            self.assertIn(f"| {show(an.saving(by, 'none', 'v5', ts, an.tokens))} | {show(an.saving(by, 'short', 'v5', ts, an.tokens))} | {show(an.saving(by, 'short', 'v5', ts, cost))} |", readme)
+        _, by = an.load(path.with_name("sonnet.jsonl"))
+        issues = sorted({t for _, t in by})
+        self.assertIn(show(an.saving(by, "none", "v5", issues, an.tokens)) + " fewer tokens", readme)
+
+
 class HelperTests(unittest.TestCase):
     @unittest.skipUnless(subprocess.run([sys.executable, "-c", "import pytest"], capture_output=True).returncode == 0, "needs pytest")
     def test_failing_tests_point_to_the_wrong_function(self):
