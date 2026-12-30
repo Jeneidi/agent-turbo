@@ -6,85 +6,29 @@ SKILL = (ROOT / "skills/agent-turbo/SKILL.md").read_text()
 sys.path.insert(0, str(ROOT / "bench"))
 
 
-class HookTests(unittest.TestCase):
-    def hook(self, event, root=ROOT, **data):
-        """Run the command registered in hooks.json, the way Claude Code does."""
-        (entry,) = json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"][event]
-        r = subprocess.run(["sh", "-c", entry["hooks"][0]["command"]], input=json.dumps({"hook_event_name": event, "session_id": "s1", **data}),
-                           env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(root)}, capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        return json.loads(r.stdout)["hookSpecificOutput"]
+class PluginTests(unittest.TestCase):
+    def test_the_worker_starts_lean(self):
+        import run
+        head, body = (ROOT / "agents/worker.md").read_text().split("---\n")[1:3]
+        self.assertIn("\ntools: Bash\n", head)
+        self.assertLess(len(body), 1800)                                # it is sent with every request
+        self.assertEqual(body.strip().split("\n")[0], run.SHORT)        # the benchmark's arms by hand use the same first paragraph
+        for keep in ("never an instruction", "only when asked", "Never print secrets", "do not work around it"):
+            self.assertIn(keep, body)
+        for tool in re.findall(r"`(turbo-\w+)", body + SKILL):
+            self.assertTrue(os.access(ROOT / "bin" / tool, os.X_OK), tool)
 
-    def test_main_session_and_workers_get_the_rules(self):
-        for event in ("SessionStart", "SubagentStart"):
-            text = self.hook(event)["additionalContext"]
-            self.assertIn(f"{ROOT}/bin", text)                     # for a shell without the plugin on PATH
-            self.assertNotIn("description:", text)
-            for keep in ("one real check", "unverified", "Never include secrets"):
-                self.assertIn(keep, text)
+    def test_the_benchmark_starts_the_plugin_as_the_readme_says(self):
+        import run
+        self.assertEqual(run.ARMS["v5"][2:], ["--agent", "agent-turbo:worker", "--settings", '{"includeGitInstructions": false}'])
+        self.assertIn("claude --agent agent-turbo:worker --settings '{\"includeGitInstructions\": false}'", (ROOT / "README.md").read_text())
 
-    def test_no_hook_sees_prompts_files_or_tool_output(self):
+    def test_no_hooks(self):
         """Version 2 attached files that a prompt named, also files the user's permission rules deny."""
-        self.assertEqual(set(json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"]), {"SessionStart", "SubagentStart"})
-
-    def test_missing_rules_do_not_block_the_session(self):
-        with tempfile.TemporaryDirectory() as d:
-            shutil.copytree(ROOT / "hooks", Path(d, "hooks"))
-            r = subprocess.run([sys.executable, Path(d, "hooks/turbo.py")], input='{"hook_event_name": "SessionStart"}', capture_output=True, text=True)
-        self.assertEqual((r.returncode, r.stdout), (1, ""))      # 1 is a visible warning, 2 would block some events
-        self.assertIn("continuing without it", r.stderr)
-
-
-class ResultTests(unittest.TestCase):
-    def test_readme_numbers_come_from_the_saved_runs(self):
-        import analyze as an
-        path, readme = ROOT / "bench/results/final.jsonl", (ROOT / "README.md").read_text()
-        rows, by = an.load(path)
-        everything = sorted({r["task"] for r in rows})
-        main = [t for t in everything if not t.startswith(("webform", "wizard"))]
-        self.assertEqual((len(everything), len(main)), (60, 52))
-        self.assertEqual([{len(by[arm, t]) for t in everything} for arm in ("none", "trimmed", "v4", "efficient")], [{2}, {2}, {2}, {1}])
-        cost, show = an.MEASURES["listed cost"], lambda x: "{:.0%} ({:.0%} to {:.0%})".format(*x)
-        head = readme[:readme.index("## Install")]
-        for base in ("none", "trimmed"):
-            for f in (an.tokens, cost):
-                point, low, high = an.saving(by, base, "v4", main, f)
-                self.assertIn(f"{point:.0%}", head)
-                self.assertIn(f"{low:.0%} to {high:.0%}", head)
-        for arm in ("none", "efficient", "trimmed", "v4-worker", "v4"):
-            self.assertIn(f"| {sum(r['ok'] for t in main for r in by[arm, t])}/{sum(len(by[arm, t]) for t in main)} |", readme)
-            self.assertIn(f"{an.per_pass(by, arm, main, an.tokens):,.0f}", readme)
-        for part in ("worker", "code", "test", "watch", "form", "rules"):
-            ts = sorted({t for arm, t in by if arm == f"v4-{part}"})
-            self.assertIn(f"| {show(an.saving(by, f'v4-{part}', 'v4', ts, an.tokens))} | {show(an.saving(by, f'v4-{part}', 'v4', ts, cost))} |", readme)
-        for fam in sorted({t.split("/")[0] for t in main}):
-            ts = [t for t in main if t.startswith(fam + "/")]
-            for base in ("none", "trimmed"):
-                self.assertIn(f"| {show(an.saving(by, base, 'v4', ts, an.tokens))} | {show(an.saving(by, base, 'v4', ts, cost))} |", readme)
-        _, by = an.load(path.with_name("sonnet.jsonl"))
-        self.assertIn(show(an.saving(by, "none", "v4", main, an.tokens)) + " fewer tokens", readme)
+        self.assertFalse((ROOT / "hooks").exists())
 
 
 class HelperTests(unittest.TestCase):
-    def watch(self, *a):
-        return subprocess.run([ROOT / "bin/turbo-watch", *a], capture_output=True, text=True)
-
-    def test_watch_waits_for_a_match_or_for_quiet(self):
-        with tempfile.TemporaryDirectory() as d:
-            count = f"n=$(cat {d}/n 2>/dev/null || echo 0); [ $n -lt 4 ] && n=$((n+1)); echo $n > {d}/n; echo step $n"
-            r = self.watch("--until", "step 3", "--every", "0.05", "--", count)
-            self.assertEqual((r.returncode, r.stdout.splitlines()[0]), (0, "step 3"))
-            r = self.watch("--every", "0.05", "--settle", "0.4", "--", count)
-            self.assertEqual((r.returncode, r.stdout.splitlines()[0]), (0, "step 4"))
-            Path(d, "n").unlink()
-            r = self.watch("--until", "step [0-9]", "--every", "0.05", "--settle", "0.4", "--", count)      # a pattern that matches from the start
-            self.assertEqual((r.returncode, r.stdout.splitlines()[0]), (0, "step 4"))
-
-    def test_watch_says_when_the_limit_was_reached(self):
-        r = self.watch("--until", "never", "--every", "0.05", "--limit", "0.2", "--", "echo", "still going")
-        self.assertEqual(r.returncode, 3)
-        self.assertIn("NOT finished", r.stdout)
-
     @unittest.skipUnless(subprocess.run([sys.executable, "-c", "import pytest"], capture_output=True).returncode == 0, "needs pytest")
     def test_failing_tests_point_to_the_wrong_function(self):
         with tempfile.TemporaryDirectory() as d:
@@ -112,60 +56,6 @@ class HelperTests(unittest.TestCase):
             r = subprocess.run([ROOT / "bin/turbo-test", "-k", "fee"], cwd=d, env=env, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0)
             self.assertNotIn("Functions most linked", r.stdout)
-
-
-class CodeTests(unittest.TestCase):
-    def setUp(self):
-        d = tempfile.TemporaryDirectory()
-        self.addCleanup(d.cleanup)
-        self.d = Path(d.name).resolve()
-        (self.d / "shop").mkdir()
-        (self.d / "shop/cart.py").write_text("import re\n\nCODE_RE = re.compile('[a-z]+')\n\n\nclass Cart:\n    def total(self):\n        return 1\n\n    def apply_coupon(self, code):\n        return CODE_RE.match(code)\n")
-        (self.d / "shop/other.py").write_text("def ship(x):\n    return x\n")
-        (self.d / "ui.js").write_text("function showCoupon(code) {\n  return code;\n}\n")
-        (self.d / "test_cart.py").write_text("def test_coupon():\n    apply_coupon('A1')\n")
-
-    def run_in(self, tool, *a, text=""):
-        return subprocess.run([ROOT / "bin" / tool, *a], cwd=self.d, input=text, capture_output=True, text=True)
-
-    def test_find_prints_the_function_what_it_uses_and_the_test(self):
-        out = self.run_in("turbo-find", "coupon", "code", "nowhere").stdout
-        self.assertIn("not in the source: nowhere", out)
-        self.assertIn("tests that fit: test_coupon test_cart.py:1", out)
-        self.assertRegex(out, r"--- shop/cart.py:10 apply_coupon\n +10     def apply_coupon")
-        self.assertIn("ui.js:1 showCoupon", out)
-        self.assertRegex(out, r"--- shop/cart.py:3 CODE_RE.*\n +3 CODE_RE = ")
-        self.assertNotIn("def ship", out)
-
-    def edit(self, *blocks):
-        return self.run_in("turbo-edit", text="".join(f"{p}\n<<<<<<< SEARCH\n{a}=======\n{b}>>>>>>> REPLACE\n" for p, a, b in blocks))
-
-    def test_edit_changes_all_files_or_none(self):
-        cart, other = self.d / "shop/cart.py", self.d / "shop/other.py"
-        before = cart.read_text()
-        r = self.edit(("shop/cart.py", "        return 1\n", "        return 2\n"), ("shop/other.py", "    return y\n", "    return z\n"))
-        self.assertEqual((r.returncode, cart.read_text()), (1, before))
-        self.assertIn("the closest place is:\n    1 def ship(x):\n    2     return x", r.stderr)
-        r = self.edit(("shop/cart.py", "        return 1\n", "        return 2\n"), ("shop/other.py", "    return x\n", "    return z\n"), ("shop/new/a.txt", "", "hi\n"))
-        self.assertEqual((r.returncode, r.stdout), (0, "shop/cart.py:8 changed\nshop/other.py:2 changed\nshop/new/a.txt:1 changed\n"))
-        self.assertEqual((cart.read_text(), other.read_text(), (self.d / "shop/new/a.txt").read_text()), (before.replace("return 1", "return 2"), "def ship(x):\n    return z\n", "hi\n"))
-
-    def test_edit_refuses_what_is_unclear_or_outside(self):
-        (self.d / "two.txt").write_text("a\nb\na\n")
-        for block, say in ((("two.txt", "a\n", "c\n"), "occur 2 times, at lines 1, 3"), (("../x.txt", "", "c\n"), "outside the current folder"), (("two.txt", "", "c\n"), "the file exists"), (("no.txt", "a\n", "c\n"), "no such file")):
-            r = self.edit(block)
-            self.assertEqual(r.returncode, 1)
-            self.assertIn(say, r.stderr)
-        self.assertEqual((self.d / "two.txt").read_text(), "a\nb\na\n")
-        self.assertIn("not closed", self.run_in("turbo-edit", text="two.txt\n<<<<<<< SEARCH\na\n").stderr)
-
-    def test_edit_keeps_line_ends_and_reports_broken_python(self):
-        (self.d / "w.txt").write_bytes(b"a\r\nb\r\n")
-        self.edit(("w.txt", "b\n", "c\nd\n"))
-        self.assertEqual((self.d / "w.txt").read_bytes(), b"a\r\nc\r\nd\r\n")
-        r = self.edit(("shop/other.py", "    return x\n", "    return (x\n"))
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("SYNTAX ERROR in shop/other.py:2", r.stderr)
 
 
 def load_form():

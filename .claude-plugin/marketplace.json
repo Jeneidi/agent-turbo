@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "agent-turbo",
-      "description": "Finish the same agent work for fewer tokens. A lean worker agent, one-call helpers for finding and editing code, failing tests, waiting and web forms, and one short rule set for every session and subagent.",
+      "description": "Finish the same agent work for fewer tokens. A lean worker agent that leaves out the parts of each request that ordinary coding does not need, and one-call helpers for failing Python tests and web forms.",
       "source": "./"
     }
   ]

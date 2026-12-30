@@ -1,10 +1,6 @@
 # Agent Turbo
 
-A Claude Code plugin with a lean worker agent. It finishes ordinary coding, data and deployment tasks with **64% fewer tokens** and **41% lower cost** per finished task than plain Claude Code.
-
-Measured on 52 tasks with automatic pass checks, each run twice with each setup on Claude Haiku 5.5. 98 of 104 runs passed with it, 99 of 104 without. The 95% interval is 60% to 67% for tokens and 36% to 46% for cost. Web forms are measured apart, because they save far more and would make this number look better than it is.
-
-You can get part of this by hand: one line, "be efficient", and only four tools. Against that setup Agent Turbo still used **34% fewer tokens** (26% to 41%) at 16% lower cost (7% to 25%).
+A Claude Code plugin with a lean worker agent, for coding and data tasks that need only a shell and files. Version 5 is being measured, see [PLAN.md](PLAN.md). The numbers of version 4 below are withdrawn as a headline, because the setup by hand that it was compared with was too weak.
 
 ## Install
 
@@ -16,12 +12,8 @@ You can get part of this by hand: one line, "be efficient", and only four tools.
 Then start Claude Code with the lean worker:
 
 ```
-claude --agent agent-turbo:worker
+claude --agent agent-turbo:worker --settings '{"includeGitInstructions": false}'
 ```
-
-The worker has four tools: Bash, Read, Edit and Write. For work that needs web search, MCP servers or other tools, start `claude` as usual. The rules and helpers still load there, and Claude can hand single tasks to the worker. In a normal session the plugin saves much less: 8% (-4% to 19%) tokens and 1% (-8% to 9%) cost.
-
-It needs `python3`. `turbo-test` needs pytest, and `turbo-form` needs [agent-browser](https://github.com/vercel-labs/agent-browser).
 
 ## Why it works
 

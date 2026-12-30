@@ -1,1 +1,0 @@
-{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo 'Be efficient. Use as few tokens and tool calls as you can while still doing the task correctly.'"}]}]}}

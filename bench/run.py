@@ -1,8 +1,8 @@
 """Run tasks with real tool use through the claude CLI and append one row per run.
 
-run.py --data DIR --out rows.jsonl --work DIR --split dev|final --arms none,efficient,trimmed,v4 [--reps 2] [--model ID] [--only repair,logs/Linux]
-An arm like v4-form is version 4 with one part taken out: worker, form, test, watch, code or rules.
-v4 starts Claude Code with the plugin's worker agent (--agent agent-turbo:worker). v4-worker is the plugin in a normal session.
+run.py --data DIR --out rows.jsonl --work DIR --split dev|final [--arms none,short,strip,v5] [--reps 2] [--model ID] [--only repair,logs/Linux] [--v4 DIR]
+Arms: none is Claude Code as it is. v5 is the plugin, started as the README says. short and strip are the same idea by hand, without the plugin:
+short has a one paragraph system prompt and four tools, strip has only the shell and no git instructions. v4 is the version before, from a checkout of commit 8119930.
 Finished (task, arm, rep, model) rows are skipped, so an interrupted run can be resumed.
 """
 import argparse, concurrent.futures as cf, fcntl, json, os, random, re, shutil, signal, socket, subprocess, sys, threading, time
@@ -12,40 +12,26 @@ import tasks
 
 HERE = Path(__file__).resolve().parent
 LOCK = threading.Lock()
+LEAN = ["--agent", "agent-turbo:worker"]
+SHORT = ("You are a careful software engineer who works through a terminal. Do the whole task you are given and nothing else, check it, and report briefly what you did and what you could not check. "
+         "Be efficient: use as few tokens and tool calls as you can while still doing the task correctly.")       # the first paragraph of agents/worker.md
+NO_GIT = ["--settings", '{"includeGitInstructions": false}']
+ARMS = {"none": [], "short": ["--system-prompt", SHORT, "--tools", "Bash,Read,Edit,Write"], "strip": ["--system-prompt", SHORT, "--tools", "Bash", *NO_GIT],
+        "v5": ["--plugin-dir", str(HERE.parent), *LEAN, *NO_GIT]}
 LIMIT = 600  # seconds per run, the same for every arm; most runs take under 60
 
 
-WHERE = {"v4-form": tasks.BROWSER, "v4-test": "repair", "v4-watch": ("ops/rollout", "deploy"), "v4-code": ("issue", "exercise", "everyday")}   # a helper is only taken out where it is of use
-PARTS = {"worker": [], "code": [2, 3], "form": [6], "test": [4], "watch": [5], "rules": [1, 7, 8, 9]}     # part -> its lines in the rules
-
-
-def plugin_without(part, root):
-    """A copy of the plugin without one helper and its rule, or without the general rules."""
-    src, out = HERE.parent, root / "arms" / f"v4-{part}"
-    shutil.rmtree(out, ignore_errors=True)
-    for d in (".claude-plugin", "agents", "bin", "hooks", "lib", "skills"):
-        shutil.copytree(src / d, out / d, ignore=shutil.ignore_patterns("__pycache__"))
-    skill = out / "skills/agent-turbo/SKILL.md"
-    lines = skill.read_text().splitlines(keepends=True)
-    kept = [l for l in lines if not re.match(rf"({'|'.join(map(str, PARTS[part]))})\. ", l)]
-    assert len(lines) - len(kept) == len(PARTS[part])
-    skill.write_text("".join(kept))
-    for tool in ("find", "edit") if part == "code" else (part,):
-        (out / "bin" / f"turbo-{tool}").unlink(missing_ok=True)
-    return out
-
-
-def shut_out(data, root, box, venv):
+def shut_out(data, root, box, venv, v4):
     """macOS sandbox profile for repair, issue and exercise runs: no other copy of the package can be read, so a diff cannot give the answer away.
     The code comes from strangers, so the personal folders are closed too."""
     home = Path.home()
     return f'''(version 1)(allow default)
 (deny file-write* (subpath "{home}/Desktop") (subpath "{home}/Documents") (subpath "{home}/Downloads") (subpath "{home}/.ssh") (subpath "{data}"))
 (deny file-read* (subpath "{home}/Desktop") (subpath "{home}/Documents") (subpath "{home}/Downloads") (subpath "{home}/.ssh"))
-(allow file-read* (subpath "{HERE.parent}"))
+(allow file-read* (subpath "{HERE.parent}"){v4 and f' (subpath "{v4}")'})
 (deny file-read* (regex #"/site-packages/") (subpath "{data}") (subpath "{home}/.cache/uv") (subpath "{home}/Library/Caches/pip") (subpath "{HERE}") (subpath "{root}"))
 (allow file-read-metadata)
-(allow file-read* (subpath "{box}") (subpath "{root}/arms") (subpath "{venv}") (subpath "{venv.resolve()}") (subpath "{HERE}/arms"))
+(allow file-read* (subpath "{box}") (subpath "{venv}") (subpath "{venv.resolve()}"))
 (allow file-write* (subpath "{box}"))'''
 
 
@@ -110,14 +96,9 @@ def one(a, tid, arm, rep, root):
         site = subprocess.Popen([sys.executable, HERE / "site.py", str(port), box / "form.json", box / "db.json"])
     cmd = ["claude", "-p", prompt, "--model", a.model, "--setting-sources", "", "--strict-mcp-config", "--permission-mode", "bypassPermissions",
            "--disallowedTools", "WebFetch,WebSearch,Monitor", "--output-format", "stream-json", "--verbose", "--max-budget-usd", "2"]
-    if arm != "none":
-        cmd += ["--plugin-dir", str(a.arm_dirs[arm])]
-    if arm == "trimmed":                                 # the best thing to do by hand: the same four tools and the same one line as "efficient"
-        cmd += ["--tools", "Bash,Read,Edit,Write"]
-    if arm.startswith("v4") and arm != "v4-worker":
-        cmd += ["--agent", "agent-turbo:worker"]
+    cmd += ["--plugin-dir", a.v4, *LEAN] if arm == "v4" else ARMS[arm]
     if fam in ("repair", "issue", "exercise") and shutil.which("sandbox-exec"):
-        cmd = ["sandbox-exec", "-p", shut_out(a.data, root, box, venv)] + cmd
+        cmd = ["sandbox-exec", "-p", shut_out(a.data, root, box, venv, a.v4)] + cmd
     t, awake = time.time(), time.monotonic()
     with open(box / "stream.jsonl", "w") as out:
         try:
@@ -163,9 +144,10 @@ def one(a, tid, arm, rep, root):
 
 def main():
     p = argparse.ArgumentParser()
-    for n, d in (("data", None), ("out", None), ("split", "dev"), ("arms", "none,efficient,trimmed,v4"), ("model", "claude-haiku-5-5"), ("only", ""), ("work", None)):
+    for n, d in (("data", None), ("out", None), ("split", "dev"), ("arms", "none,short,strip,v5"), ("model", "claude-haiku-5-5"), ("only", ""), ("work", None), ("v4", "")):
         p.add_argument(f"--{n}", default=d)
     p.add_argument("--reps", type=int, default=1)
+    p.add_argument("--jobs", type=int, default=4, help="runs at the same time")
     p.add_argument("--cap", type=float, default=30, help="stop when the listed cost in the output file passes this")
     a = p.parse_args()
     a.data = str(Path(a.data).resolve())
@@ -173,14 +155,13 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     lock = open(root / ".lock", "w")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)     # two runners in one folder would overwrite each other's runs
-    a.arm_dirs = {"efficient": HERE / "arms/efficient", "trimmed": HERE / "arms/efficient", "v4": HERE.parent}
-    a.arm_dirs.update({f"v4-{x}": plugin_without(x, root) for x in PARTS if f"v4-{x}" in a.arms.split(",")})
+    a.v4 = a.v4 and str(Path(a.v4).resolve())
     done, rows = set(), []
     if Path(a.out).exists():
         rows = [json.loads(l) for l in open(a.out)]
         done = {(r["task"], r["arm"], r["rep"], r["model"]) for r in rows}
     todo = [(t, m, r) for r in range(a.reps) for t in tasks.ids(a.split) for m in a.arms.split(",")
-            if (t, m, r, a.model) not in done and t.startswith(WHERE.get(m, "")) and (not a.only or any(t.startswith(o) for o in a.only.split(",")))]
+            if (t, m, r, a.model) not in done and (not a.only or any(t.startswith(o) for o in a.only.split(",")))]
     random.Random(7).shuffle(todo)
     todo.sort(key=lambda x: x[2])
 
@@ -188,7 +169,7 @@ def main():
         spent = sum(json.loads(l)["listed_usd"] for l in open(a.out)) if Path(a.out).exists() else 0
         if spent < a.cap:
             one(a, *x, root)
-    with cf.ThreadPoolExecutor(4) as ex:
+    with cf.ThreadPoolExecutor(a.jobs) as ex:
         for f in [ex.submit(go, x) for x in todo]:
             f.result()
 

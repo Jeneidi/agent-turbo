@@ -1,82 +1,69 @@
-# Benchmark plan, version 4
+# Benchmark plan, version 5
 
-Written and committed together with the plugin, before the final tasks were built. Nothing in the plugin changes after this commit.
+Written and committed together with the plugin, before the final tasks were added or any of their text was read. Nothing in the plugin changes after this commit.
 
 ## Question
 
-Does Agent Turbo 4 let Claude Code finish ordinary work for fewer tokens and at a lower cost, without passing fewer tasks?
+Does Agent Turbo 5 let Claude Code finish ordinary shell-and-files work for fewer tokens and at a lower cost, without passing fewer tasks? And is it better than what a user can type by hand?
 
 ## Why there is a new plan
 
-Version 3 reported 64% fewer tokens. The runs were sound, but a review found two faults in what was said about them:
+Version 4 reported 64% fewer tokens than plain Claude Code and 34% fewer than a setup by hand. That rival was too weak: it kept Claude Code's long system prompt. On the development tasks a one paragraph system prompt with the same four tools used about as many tokens as version 4 (6% apart, range -29% to 31%) and cost less. So most of version 4 was not worth having.
 
-* 76% of the tokens saved came from web forms. On ordinary coding tasks that the author had not seen, the reviewer measured 26%, and the cost was no lower than with a one-line "be efficient" prompt. So the main measure now leaves web forms out, and most tasks are coding tasks by other people.
-* The rule for `turbo-watch` held a worked example with the shape of the benchmark's own rollout tool, and that example did most of the work. It is gone. The final rollouts use a new tool that does not exist yet at this commit.
+Two causes came out of the requests themselves:
 
-The plugin changed, so the final tasks of version 3 are spent. None of them is used again.
+* Even in a lean session, the description of the `Bash` tool carries about 2,000 tokens of commit and pull request instructions, and `Read`, `Edit` and `Write` add about 1,800. Every request sends them again. Claude Code has a documented setting that removes the git part.
+* The long rules of version 4, and longer ones that I tried for version 5, made the model write and read more, not less.
 
-## What changed in the plugin
+Version 5 is therefore smaller: a worker with one short prompt and only the shell, started without the git instructions, plus `turbo-test` and `turbo-form`. The hook, the rules in every session, `turbo-find`, `turbo-edit` and `turbo-watch` are gone.
 
-* A `worker` agent that starts with a short prompt and four tools. Every request carries the system prompt and the tool list, so this saves on each one.
-* `turbo-find` (find the code for a task in one call) and `turbo-edit` (several exact edits in one call, all or none).
-* Rules cut by a quarter, without the rollout example.
-* `turbo-form` no longer matches a question that says "not" to a column that does not.
+The plugin changed, so the final tasks of version 4 are spent. None is used again.
 
 ## Tasks
 
-Development: `SPLIT["dev"]` in `bench/tasks.py`. It holds the spent final sets. Used freely for tuning.
+Development: `SPLIT["dev"]` in `bench/tasks.py`, with all spent final sets. Used freely.
 
-Final: built after this commit by these rules.
+Final, added after this commit by these rules:
 
 | Family | Tasks | Where they come from | Pass check |
 | --- | --- | --- | --- |
-| issue | 19 | Real GitHub issues in 19 real projects, from SWE-rebench (people other than the author). Drawn by script in a seeded order, one per project: permissive licence, 2020 or later, rated by the dataset as clear and well tested, ready-made packages for this machine, and the published fix must turn the failing tests green here. Two that passed the script are left out, because their projects were used in development (sqlfluff, sqlparse). Only the ids have been seen | The project's own later tests, hidden from the agent |
-| exercise | 6 | Write a module from its description: Exercism, as collected for the Aider benchmark. Seeded draw from the 30 that development did not use | The published tests |
-| everyday | up to 10 | The ten tasks that the reviewer of version 3 wrote to test its claim. The author knows their titles and version 3's average result, not their content | The reviewer's checks |
-| repair | 6 | Two seeded one-operator bugs in each of six new packages | The package's own tests |
-| logs | 6 | Questions about six public files that no earlier task used | Exact computed answers |
-| deploy | 5 | Simulated rollouts with a new tool: other commands, other output, other config format, other report | Final state and report |
-| forms | 8 | The two FormFactory pages that are left (H11, H12), and six new multi-page forms written by a model that never hears of the plugin | What the server received |
+| issue | 20 | GitHub issues in 20 projects that no earlier task used, from SWE-rebench. Drawn by script in a seeded order, one per project: permissive licence, 2020 or later, rated by the dataset as clear and well tested, ready-made packages for this machine, and the published fix turns the failing tests green here. The first 20 that pass the script. Only their ids have been seen | The project's own later tests, hidden from the agent |
+| exercise | 8 | Exercism as collected for the Aider benchmark. Seeded draw from the 24 that no earlier task used | The published tests |
+| repair | 6 | Two seeded one-operator bugs in each of six new packages: the first six that work of jsonpointer, wcwidth, textdistance, dacite, isodate, humanize, natsort, blinker, packaging, python-dotenv | The package's own tests |
+| logs | 5 | Questions about five public data files that no earlier task used | Exact computed answers |
+| deploy | 3 | Simulated rollouts, new seeds | Final state and report |
+| forms, apart | 6 | New multi-page forms written by a model that never hears of the plugin | What the server received |
 
-`bench/oracle.py` must show that every final task is solvable and that an untouched folder fails, before a model runs on it. A task that fails this is dropped or replaced by the next one of the same rule. After a model has run on a task it is not replaced.
+`bench/oracle.py` must show that every final task is solvable and that an untouched folder fails, before a model runs on it. A task that fails this is replaced by the next one of the same rule. After a model has run on a task it is not replaced and its grading is not changed.
 
-## Arms
+## Setups
 
 * `none`: Claude Code as it is.
-* `efficient`: one line at session start: be efficient, use few tokens and tool calls.
-* `trimmed`: the same line, and `--tools Bash,Read,Edit,Write`. This is the best that a user can do by hand in one minute, and the rival to beat.
-* `v4`: the plugin, started with its worker agent.
+* `short`: by hand, the usual way: the first paragraph of the worker as `--system-prompt`, and four tools. This is the rival to beat.
+* `v5`: the plugin, started as the README says.
+* `strip`: everything in version 5 except the plugin: the same paragraph, only the shell, no git instructions. I expect it to be close to version 5 except on bug repair and forms. It shows what the setup does and what the helpers do.
+* `v4`: the version before.
 
-Same prompt, fresh folder, random order, 2 repeats, Claude Haiku 5.5, 600 seconds per run. `efficient` runs once per task, because `trimmed` is the stronger rival.
+Same prompt, fresh folder, all setups mixed in one random order, Claude Haiku 5.5, 600 seconds per run. Two runs per task, one for `v4`. Forms: one run per task, without `v4`.
 
-Equal rules for every arm: background commands and web tools are off. Runs with other people's code cannot read another copy of it, the benchmark's data or personal folders. A run that looks for the answer counts as failed, and so does a run without a final result event. A run during which the computer slept is repeated.
+Equal rules for every setup: background commands and web tools are off. Runs with other people's code cannot read another copy of it, the benchmark's data or personal folders. A run that looks for the answer counts as failed, and so does a run without a final result event. A run during which the computer slept is repeated.
 
 ## Measures
 
-Primary: tokens per passed task on everything except web forms, `none` against `v4`. Tokens are everything the model was sent and wrote. Failed runs count towards the amount spent.
+Primary: tokens per passed task on everything except web forms, `none` against `v5`. Tokens are everything the model was sent and wrote. Failed runs count towards the amount spent.
 
-Second: listed cost per passed task, same tasks.
+Second: the same against `short`, and the listed cost against both.
 
-Interval: 95% bootstrap over whole tasks with their repeats. A second interval resamples related groups, because the rollouts share one template.
+Interval: 95% bootstrap over whole tasks with their repeats, and a second one over related groups, because the rollouts share one template.
 
-Win: both intervals for tokens stay above 25%, the interval for cost stays above zero, `v4` also beats `trimmed` on tokens with an interval above zero, and `v4` passes at most 3 runs fewer than `none`.
+Win: both intervals for tokens stay above 25% against `none` and above 10% against `short`, the interval for cost against `none` stays above zero, and `v5` passes at most 3 runs fewer than `none` and than `short`.
 
-Also reported, whatever they show: the web forms; every family on its own; the saving when every task counts the same; requests, output tokens and seconds.
-
-## Which part does the work
-
-The full plugin with one part taken out, compared with the full plugin on the same tasks:
-
-* `v4-worker` (the plugin in a normal session) and `v4-rules`: on all tasks except forms, once.
-* `v4-code` (without `turbo-find` and `turbo-edit`): issue, exercise and everyday, twice.
-* `v4-test`, `v4-watch`, `v4-form`: repair, deploy and forms, twice.
-
-A part is called useful only if its interval stays above zero.
+Also reported, whatever they show: the cost against `short`, `strip`, every family on its own, the coding tasks alone, web forms, and the saving when every task counts the same.
 
 ## Second model
 
-Claude Sonnet 5.6, `none` against `v4`, all tasks except forms, once each. Secondary.
+Claude Sonnet 5.6 on the 20 issues, `none`, `short` and `v5`, once each. Secondary.
 
 ## One look
 
-If the plugin changes after a final run, that run is spent and new tasks are needed. Spend cap for version 4: $30 at list price.
+If the plugin changes after a final run, that run is spent and new tasks are needed. Spend cap for version 5: $12 at list price, all runs together.
