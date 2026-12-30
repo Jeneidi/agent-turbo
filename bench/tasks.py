@@ -14,7 +14,7 @@ SPLIT = {"dev": {"repair": ["semver", "sortedcontainers", "tomli", "semver2", "s
                  "ops": ["rollout1", "policy1", "rollout2"] + [f"{k}{i}" for k in ("rollout", "policy") for i in range(11, 16)]},
          "final": {"repair": ["funcy", "jmespath", "schema", "toolz", "pyrsistent", "idna", "tinydb", "itsdangerous", "pathspec", "webcolors"],
                    "logs": ["Android", "Mac", "Windows", "apache_access", "nginx_access", "movies", "birdstrikes", "disasters", "airports", "github"],
-                   "webform": random.Random("agent-turbo-3-final").sample("A11 B11 B12 B14 C11 C12 C13 D11 E13 F13 G12 H11 H12".split(), 10),
+                   "webform": [{"C11": "B11"}.get(p, p) for p in random.Random("agent-turbo-3-final").sample("A11 B11 B12 B14 C11 C12 C13 D11 E13 F13 G12 H11 H12".split(), 10)],   # see "Corrections" in PLAN.md
                    "wizard": ["donor", "insurance", "adoption", "parking", "moving"],
                    "ops": [f"{k}{i}" for k in ("rollout", "policy") for i in range(21, 26)]}}
 
@@ -282,7 +282,12 @@ def check_logs(name, w, data):
         got = json.loads((w / "answers.json").read_text())
     except (OSError, ValueError) as e:
         return False, repr(e)
-    bad = {k: (want[k], got.get(k)) for k in want if str(want[k]) != str(got.get(k)) and not (isinstance(want[k], float) and isinstance(got.get(k), (int, float, str)) and re.fullmatch(r"[\d.]+", str(got[k])) and float(got[k]) == want[k])}
+    def same(a, b):
+        try:
+            return str(a) == str(b) or isinstance(a, (int, float)) and float(b) == a      # 222.0 is 222
+        except (TypeError, ValueError):
+            return False
+    bad = {k: (want[k], got.get(k)) for k in want if not same(want[k], got.get(k))}
     return not bad and (w / "summary.txt").exists(), str(bad)
 
 

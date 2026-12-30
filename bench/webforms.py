@@ -87,7 +87,7 @@ def fields(name, data):
         g = groups[c["name"]]
         opts = {norm(o["text"]): o["value"] if o["value"] is not None else o["text"].strip() for o in c["options"]} if c["type"] == "select" else \
             {words(x): x["value"] for x in g} if len(g) > 1 or c["type"] == "radio" else {}
-        out[norm(l["text"])] = {"name": c["name"], "type": c["type"], "required": any(x["required"] for x in g), "options": opts, "label": re.sub(r"\s+", " ", l["text"]).strip(), "many": len(g) > 1}
+        out[norm(l["text"])] = {"name": c["name"], "type": c["type"], "required": any(x["required"] for x in g) or l["text"].strip().endswith("*"), "options": opts, "label": re.sub(r"\s+", " ", l["text"]).strip(), "many": len(g) > 1}
     return out
 
 
@@ -219,8 +219,14 @@ def build(name, w, data, port):
     return ASK.format(file=file, what="letters, one per person or request" if shape == "letters" else "records", port=port, extra=extra)
 
 
+def plain(s):
+    """Typed text without what does not matter: line breaks, double spaces, curly quotes."""
+    return re.sub(r"\s+", " ", html.unescape(str(s)).translate(str.maketrans("\u2018\u2019\u201c\u201d", "''\"\""))).strip()
+
+
 def check(name, w, data):
-    want = [x[1] for x in people(name, data, shape_of(name, data))]
+    shape = shape_of(name, data)
+    want = [x[1] for x in people(name, data, shape)]
     try:
         db = json.loads((w.parent / "db.json").read_text())
         refs = json.loads((w / "references.json").read_text())
@@ -242,7 +248,9 @@ def check(name, w, data):
                 except ValueError:
                     ok = False
             else:
-                ok = sorted(re.sub(r"\s+", " ", html.unescape(x)).strip() for x in g if x != "") == v
+                ok = sorted(plain(x) for x in g if x != "") == sorted(map(plain, v))
+                if shape == "letters" and len(v) == len(g) == 1:      # the letter can say it in a longer sentence
+                    ok = ok or f" {norm(v[0])} " in f" {norm(g[0])} "
             if not ok:
                 bad.append((k, v, g))
     return not bad, str(bad)[:600]

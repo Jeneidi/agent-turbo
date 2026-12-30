@@ -68,6 +68,17 @@ No part is credited unless its interval stays above zero.
 
 Claude Sonnet 5.6, `none` against `v3`, the final tasks once each. Secondary.
 
+## Corrections during the final run
+
+Written and committed after about 200 of 510 runs, from reading failed runs of all arms, before any saving was computed. The plugin stays as it was. Four mistakes were in the benchmark:
+
+* Three form pages mark a file as required with a star in the label, not in the HTML. The records had no such file, so an agent that stopped and asked was counted as failed. C12 and C13 now come with the file. C11 also has a required box to tick that no published record answers, so it is replaced by B11, the first unused page.
+* A computed number written as `222.0` counted as wrong when 222 was expected. Equal numbers are equal now.
+* A curly quote typed as a straight one counted as wrong in form text. It does not matter now.
+* D11 is the only page with letters. An answer in the letter's own, longer sentence counted as wrong. The published answer must now appear in what was sent.
+
+The three pages run again in every arm. All other form and log runs are graded again from their saved output, for every arm. The saved rows keep the first grade (`ok_first`) and the runs that were replaced (`void`), and the README gives the main result under both gradings.
+
 ## One look
 
 If the plugin changes after a final run, that run is spent and new tasks are needed. Spend cap: $30 at list price for all of version 3.
