@@ -1,10 +1,46 @@
-"""A local multi-page web form. Usage: site.py PORT FORM_JSON DB_JSON"""
-import hashlib, html, json, sys, uuid
+"""A local web form. Usage: site.py PORT FORM_JSON DB_JSON
+FORM_JSON is a multi-page form definition, or {"page": HTML} for a published single page, which is served as it is."""
+import hashlib, html, json, re, sys, uuid
+from email import message_from_bytes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 CSS = "body{font:16px system-ui;max-width:900px;margin:auto}label{display:block;margin:12px 0}nav a,footer a{margin-right:12px}.err{color:#b00}"
+
+
+def serve_page(port, page, db_path):
+    db = []
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+
+        def send(self, body, kind):
+            self.send_response(200)
+            self.send_header("Content-Type", kind + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            self.send(page.encode(), "text/html")
+
+        def do_POST(self):
+            if re.search("curl|python|node|wget", self.headers.get("User-Agent", "-"), re.I):
+                return self.send_error(403, "Use a browser")
+            raw, kind, got = self.rfile.read(int(self.headers.get("Content-Length", 0))), self.headers.get("Content-Type", ""), {}
+            if kind.startswith("multipart/"):
+                for part in message_from_bytes(b"Content-Type: " + kind.encode() + b"\r\n\r\n" + raw).get_payload():
+                    value = part.get_filename() if part.get_filename() is not None else part.get_payload(decode=True).decode()
+                    got.setdefault(part.get_param("name", header="content-disposition"), []).append(value)
+            else:
+                got = parse_qs(raw.decode(), keep_blank_values=True)
+            code = hashlib.sha1(f"{uuid.uuid4()}".encode()).hexdigest()[:8].upper()
+            db.append({"code": code, "fields": got})
+            Path(db_path).write_text(json.dumps(db))
+            self.send(json.dumps({"message": "Submitted Successfully!", "reference": code}).encode(), "application/json")
+
+    ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
 
 
 def serve(port, form, db_path):
@@ -74,6 +110,8 @@ document.addEventListener('change',sync);sync()</script>"""
             self.page(f'<p>{form["intro"]}</p><form method="post" action="/new"><button>Start</button></form>')
 
         def do_POST(self):
+            if re.search("curl|python|node|wget", self.headers.get("User-Agent", "-"), re.I):
+                return self.send_error(403, "Use a browser")
             q = {k: v[0].strip() for k, v in parse_qs(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()).items()}
             u = self.path.strip("/").split("/")
             if u[0] == "new":
@@ -104,4 +142,8 @@ document.addEventListener('change',sync);sync()</script>"""
 
 
 if __name__ == "__main__":
-    serve(int(sys.argv[1]), json.loads(Path(sys.argv[2]).read_text()), sys.argv[3])
+    form = json.loads(Path(sys.argv[2]).read_text())
+    if "page" in form:
+        serve_page(int(sys.argv[1]), form["page"], sys.argv[3])
+    else:
+        serve(int(sys.argv[1]), form, sys.argv[3])

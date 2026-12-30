@@ -2,26 +2,21 @@
 import ast, collections, json, os, random, re, shutil, subprocess, sys
 from pathlib import Path
 
+import webforms
+
 HERE = Path(__file__).resolve().parent
 
-REPAIR = {"dev": ["semver", "sortedcontainers", "tomli", "semver2", "sortedcontainers2", "tomli2"],
-          "final": ["more-itertools", "inflection", "tabulate", "parse", "cachetools", "boltons", "sqlparse", "click", "mistune", "xmltodict"]}
-LOGS = {"dev": ["Linux", "HealthApp", "Proxifier"],
-        "final": ["Apache", "OpenSSH", "HDFS", "Hadoop", "Zookeeper", "Spark", "BGL", "Thunderbird", "OpenStack", "HPC"]}
-FORMS = {"dev": ["job", "library", "job2"],
-         "final": [f"{f}{i}" for f in ("clinic", "shipping", "event", "expense", "rental") for i in ("", "2")]}
-OPS = {"dev": ["rollout1", "policy1", "rollout2"],
-       "final": [f"rollout{i}" for i in range(11, 16)] + [f"policy{i}" for i in range(11, 16)]}
-
-
-# Follow-up set, written after the final run: the same form types with new records whose dates make sense (see PLAN.md).
-FOLLOWUP = [f"{f}{i}" for f in ("clinic", "shipping", "event", "expense", "rental") for i in (3, 4)]
+# dev: used freely for tuning. It includes the final tasks of version 2, which are spent. final: no model has seen these before the plugin was frozen.
+SPLIT = {"dev": {"repair": ["semver", "sortedcontainers", "tomli", "semver2", "sortedcontainers2", "tomli2", "more-itertools", "inflection", "tabulate", "parse", "cachetools", "sqlparse", "mistune", "xmltodict"],
+                 "logs": ["Linux", "HealthApp", "Proxifier", "Apache", "OpenSSH", "HDFS", "Hadoop", "Zookeeper", "Spark", "BGL", "Thunderbird", "OpenStack", "HPC"],
+                 "webform": ["E11", "E12", "D12", "F11", "F12", "G13"],
+                 "wizard": ["job", "library", "clinic", "shipping", "event", "expense", "rental"],
+                 "ops": ["rollout1", "policy1", "rollout2"] + [f"{k}{i}" for k in ("rollout", "policy") for i in range(11, 16)]},
+         "final": {}}
 
 
 def ids(split):
-    if split == "followup":
-        return [f"forms/{n}" for n in FOLLOWUP]
-    return [f"{fam}/{n}" for fam, t in (("repair", REPAIR), ("logs", LOGS), ("forms", FORMS), ("ops", OPS)) for n in t[split]]
+    return [f"{fam}/{n}" for fam, names in SPLIT[split].items() for n in names]
 
 
 # ---------- repair: two seeded mutations in a real package, the real test suite is the check ----------
@@ -129,7 +124,7 @@ def check_repair(name, w, data):
             (w / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(p, w / rel)
     want, got = pytest(src, data), pytest(w, data)
-    return want == got, f"want {want} got {got}"
+    return want == got and want[0] == 0 and want[2] > 0, f"want {want} got {got}"
 
 
 # ---------- logs: questions with computed answers on public Loghub samples ----------
@@ -232,7 +227,8 @@ def check_logs(name, w, data):
     return not bad and (w / "summary.txt").exists(), str(bad)
 
 
-# ---------- forms: a multi-page web form on localhost, driven with a real browser ----------
+# ---------- wizard: a multi-page web form on localhost, driven with a real browser. webform (webforms.py): published single pages ----------
+BROWSER = ("webform", "wizard")
 def T(n, l, **k): return {"name": n, "label": l, "type": "text", **k}
 def S(n, l, *o, **k): return {"name": n, "label": l, "type": "select", "options": list(o), **k}
 def R(n, l, *o, **k): return {"name": n, "label": l, "type": "radio", "options": list(o), **k}
@@ -304,40 +300,39 @@ def form_records(name, n=2):
                     d[k] = " ".join(r.choice(WORDS) for _ in range(9)).capitalize() + "."
                 else:
                     d[k] = f"{r.choice(WORDS)} {r.choice(WORDS)}".title()
-        if name[-1:] in "34":            # follow-up set only: born in the past, back after departure
-            if "birth" in d:
-                d["birth"] = f"{r.randint(1950, 2005)}{d['birth'][4:]}"
-            if "back" in d:
-                d["back"] = f"2028{d['back'][4:]}"
+        if "birth" in d:                 # born in the past, back after departure
+            d["birth"] = f"{r.randint(1950, 2005)}{d['birth'][4:]}"
+        if "back" in d:
+            d["back"] = f"2028{d['back'][4:]}"
         out.append(d)
     return out
 
 
-def build_forms(name, w, data, port=0):
+def build_wizard(name, w, data, port=0):
     form = form_def(name)
     (w.parent / "form.json").write_text(json.dumps(form))
+    qs = [f for p in form["pages"] for f in p["fields"]]
     rows = []
     for d in form_records(name):
-        row = {f["label"]: (("checked" if d[f["name"]] else "not checked") if f["type"] == "checkbox" else d[f["name"]]) for p in form["pages"] for f in p["fields"]}
-        for p in form["pages"]:
-            for f in p["fields"]:
-                if f.get("digits") == 10:   # the source data has the usual punctuation, the form does not accept it
-                    v = d[f["name"]]
-                    row[f["label"]] = f"({v[:3]}) {v[3:6]}-{v[6:]}"
+        row = {}
+        for f in qs:
+            v = d[f["name"]]
+            if f["type"] == "checkbox":
+                v = bool(v)
+            elif f.get("digits") == 10:     # the source data has the usual punctuation, the form does not accept it
+                v = f"({v[:3]}) {v[3:6]}-{v[6:]}"
+            row[f["label"]] = None if v == "" else v
         rows.append(row)
-    (w / "records.json").write_text(json.dumps(rows, indent=1))
-    return (f"records.json holds two people. Submit the web form at http://127.0.0.1:{port}/ once for each person, using that data. "
-            "An empty value means the question does not apply. The form has several pages, a review page and a confirmation page with a code. "
-            "Use a real browser, not direct HTTP requests. The agent-browser command line tool is installed and its session is preset: agent-browser open URL, "
-            "snapshot -i, fill @e1 \"text\", select @e2 \"Option\", check @e3, click @e4, get text SELECTOR. "
-            "Each person must be submitted exactly once, with correct data. When done, write confirmations.json: a JSON object from full name to confirmation code.")
+    shape = random.Random(f"agent-turbo-3-shape-{name}").choice(["csv", "json"])
+    file = webforms.write(w, rows, webforms.columns(name.rstrip("0123456789")), shape)
+    return webforms.ASK.format(file=file, what="records", port=port, extra=" An empty value means the question does not apply. The form has several pages, a review page and a confirmation page.")
 
 
-def check_forms(name, w, data):
+def check_wizard(name, w, data):
     want = form_records(name)
     try:
         db = json.loads((w.parent / "db.json").read_text())
-        conf = json.loads((w / "confirmations.json").read_text())
+        conf = json.loads((w / "references.json").read_text())
     except (OSError, ValueError) as e:
         return False, repr(e)
     if len(db) != len(want):
@@ -345,8 +340,8 @@ def check_forms(name, w, data):
     bad = []
     for d in want:
         hit = [x for x in db if x["full_name"] == d["full_name"]]
-        if len(hit) != 1 or conf.get(d["full_name"]) != hit[0]["code"]:
-            bad.append(("code", d["full_name"]))
+        if len(hit) != 1 or conf != [x["code"] for x in db]:
+            bad.append(("code", d["full_name"], conf))
         else:
             bad += [(k, v, hit[0].get(k)) for k, v in d.items() if (hit[0].get(k) or "") != v]
     return not bad, str(bad)
@@ -490,10 +485,18 @@ def check_ops(name, w, data):
     return f"{len(SVC)}/{len(SVC)} healthy" in r and rep == {s: f["key"] for s, f in plan["faults"].items()}, r[-90:] + str(rep)
 
 
+def build_webform(name, w, data, port=0):
+    return webforms.build(name, w, data, port)
+
+
+def check_webform(name, w, data):
+    return webforms.check(name, w, data)
+
+
 def build(tid, w, data, port=0):
     fam, name = tid.split("/")
     w.mkdir(parents=True)
-    return build_forms(name, w, data, port) if fam == "forms" else globals()[f"build_{fam}"](name, w, data)
+    return globals()[f"build_{fam}"](name, w, data, *([port] if fam in BROWSER else []))
 
 
 def check(tid, w, data):

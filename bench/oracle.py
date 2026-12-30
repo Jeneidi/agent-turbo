@@ -2,10 +2,10 @@
 import json, subprocess, sys, tempfile, time
 from pathlib import Path
 
-import tasks
+import tasks, webforms
 
-data, bad = sys.argv[1], 0
-for tid in tasks.ids("dev") + tasks.ids("final") + tasks.ids("followup"):
+data, bad = str(Path(sys.argv[1]).resolve()), 0
+for tid in tasks.ids("dev") + tasks.ids("final"):
     fam, name = tid.split("/")
     with tempfile.TemporaryDirectory() as d:
         w = Path(d) / "work"
@@ -18,10 +18,11 @@ for tid in tasks.ids("dev") + tasks.ids("final") + tasks.ids("followup"):
             L = tasks.log_lines(name, data)
             (w / "answers.json").write_text(json.dumps({k: f(L) for k, (_, f) in tasks.log_specs()[name].items()}))
             (w / "summary.txt").write_text("x")
-        elif fam == "forms":
-            rec = tasks.form_records(name)
-            (w.parent / "db.json").write_text(json.dumps([{"code": str(i), **r} for i, r in enumerate(rec)]))
-            (w / "confirmations.json").write_text(json.dumps({r["full_name"]: str(i) for i, r in enumerate(rec)}))
+        elif fam in tasks.BROWSER:
+            rec = [{"code": str(i), **r} for i, r in enumerate(tasks.form_records(name))] if fam == "wizard" else \
+                [{"code": str(i), "fields": {k: [Path(v).name] if isinstance(v, str) else v for k, v in x[1].items()}} for i, x in enumerate(webforms.people(name, data, webforms.shape_of(name, data)))]
+            (w.parent / "db.json").write_text(json.dumps(rec))
+            (w / "references.json").write_text(json.dumps([x["code"] for x in rec]))
         elif name.startswith("policy"):
             give, want = tasks.policy_configs(name)
             for i, s in enumerate(want):

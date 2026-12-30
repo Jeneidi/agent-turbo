@@ -25,6 +25,18 @@ click pallets/click 8.1.7
 mistune lepture/mistune v3.0.2
 xmltodict martinblech/xmltodict v0.13.0
 LIST
-# No other package copies in this environment: a copy of a benchmark package would hand over the answer.
-python3 -m venv --without-pip "$out/venv"
-python3 -m pip --python "$out/venv" install -q pytest==8.4.2 freezegun==1.5.5 pretend==1.0.9
+# Real form pages and records by other people (FormFactory, arXiv 2506.01520). Its repo names no licence, so nothing of it is copied here.
+if [ ! -d "$out/formfactory" ]; then
+  git clone -q --filter=blob:none --no-checkout https://github.com/formfactory-ai/formfactory "$out/formfactory"
+  git -C "$out/formfactory" sparse-checkout set --no-cone /templates/ /data/data1/ /data/data2/
+  git -C "$out/formfactory" -c advice.detachedHead=false checkout -q b7ef0d669d77d2afd41ff4d51ab31becbdeff30b
+  rm -rf "${out:?}/formfactory/.git"
+fi
+# The published runs used Python 3.12. No other package copies in this environment: a copy of a benchmark package would hand over the answer.
+if command -v uv >/dev/null; then
+  uv venv -q --clear --python 3.12 "$out/venv"
+  uv pip install -q --python "$out/venv/bin/python" pytest==9.2.0 freezegun==1.5.5 pretend==1.0.9
+else
+  python3.12 -m venv --clear "$out/venv"
+  "$out/venv/bin/python" -m pip install -q pytest==9.2.0 freezegun==1.5.5 pretend==1.0.9
+fi

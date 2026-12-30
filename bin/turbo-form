@@ -1,33 +1,64 @@
 #!/usr/bin/env python3
-"""Fill a multi-page web form in one call, with a real browser (needs agent-browser on PATH).
+"""Fill a web form in one call, with a real browser (needs agent-browser on PATH). One page or many, one record or many.
 
-turbo-form ANSWERS.json [--url URL] [--submit]
+turbo-form DATA --url URL [--submit] [--map JSON] [--ignore KEY,KEY] [--resume N | --start N] [--button TEXT]
 
-ANSWERS.json is an object {"field label": "value"}, or a list of them to fill the form once per object (needs --url).
-Checkbox values are true or false. "" means the question does not apply.
-Every page is filled, checked and continued. It stops and says why when a question has no answer, an answer finds no
-matching option, or the page shows an error. Without --submit it stops before the final button. With --submit it first
-checks that every answer is on the review page, when there is one, then submits and prints the result page.
-A list stops at the first record with a problem, so nothing is submitted twice: fix the answers and pass only the rest.
+DATA      a JSON object, a list of objects, or a CSV file. "-" reads JSON from stdin. Each record fills the form once.
+          Keys may be the questions on the page, the page's own field names, or your own column names.
+--submit  press the final button too. Without it the form is filled up to that button and nothing is sent.
+--map     {"question on the page": "key in the data"} for keys that could not be matched, or null to leave the question
+          empty. For a page not seen yet, give the likely words of the question: a near match counts, and is shown to you
+          before anything is sent. Remembered for this form.
+--ignore  keys that do not belong in this form. Remembered for this form.
+--resume  continue with record N on the page that is open now. Earlier records are left alone.
+--start   open the form again for record N. Earlier records are left alone.
+--button  the text of the final button, when it cannot be told from the page.
+
+It stops, and says everything that is wrong on that page at once, when a question has no answer or an answer does not
+fit. Anything it was not sure about, such as a key matched by similar name, is shown once before the final button is
+pressed. A number that the page
+refuses because of its punctuation is tried once more with digits only. Questions the data says nothing about are listed. An answer that no question used is never dropped silently:
+it stops until the key is mapped or ignored.
 """
-import argparse, json, re, subprocess, sys, time
+import argparse, csv, datetime, hashlib, io, json, os, re, subprocess, sys, tempfile, time
+from pathlib import Path
 
 SCAN = r"""(()=>{const vis=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!='hidden'};
 const txt=e=>e?(e.innerText||e.textContent||'').trim().replace(/\s+/g,' '):'';
 const byId=s=>(s||'').split(/\s+/).map(i=>txt(document.getElementById(i))).join(' ').trim();
+const CTL='input:not([type=hidden]),select,textarea';
+const near=e=>{for(let p=e.parentElement,n=0;p&&n<3;p=p.parentElement,n++){if(p.querySelectorAll(CTL).length>1)return'';const l=p.querySelector('label,.label,legend');if(l&&txt(l))return txt(l);const h=p.previousElementSibling;if(h&&/^H[2-6]$/.test(h.tagName))return txt(h)}return''};
 const own=e=>{if(e.getAttribute('aria-label'))return e.getAttribute('aria-label');const a=byId(e.getAttribute('aria-labelledby'));if(a)return a;
- const l=e.labels&&e.labels[0];if(l){const c=l.cloneNode(true);c.querySelectorAll('select,textarea,input,option').forEach(x=>x.remove());return c.textContent.trim().replace(/\s+/g,' ')}return e.placeholder||e.name||e.id||''};
-const group=e=>{const g=e.closest('fieldset,[role=radiogroup],[role=group]');return g?(txt(g.querySelector('legend'))||g.getAttribute('aria-label')||byId(g.getAttribute('aria-labelledby'))):''};
-const f=[...document.querySelectorAll('input,select,textarea')].filter(e=>vis(e)&&!e.disabled&&!['hidden','submit','button','image','reset','search'].includes(e.type)&&!e.closest('nav,footer,[role=search]'));
+ const l=e.labels&&e.labels[0];if(l){const c=l.cloneNode(true);c.querySelectorAll('select,textarea,input,option').forEach(x=>x.remove());const t=c.textContent.trim().replace(/\s+/g,' ');if(t)return t}return near(e)||e.placeholder||e.name||e.id||''};
+const box=e=>{const g=e.closest('fieldset,[role=radiogroup],[role=group]');return g?(txt(g.querySelector('legend'))||g.getAttribute('aria-label')||byId(g.getAttribute('aria-labelledby'))||''):''};
+const group=e=>{const b=box(e);if(b)return b;const same=[...document.getElementsByName(e.name)];if(!e.name||same.length<2)return'';
+ for(let p=e.parentElement;p;p=p.parentElement)if(same.every(x=>p.contains(x))){const l=[...p.querySelectorAll('label,legend,h3,h4,p,span')].find(x=>!x.querySelector(CTL)&&!same.some(s=>x.contains(s)||x.htmlFor&&x.htmlFor==s.id)&&txt(x));return l?txt(l):e.name}return e.name};
+const f=[...document.querySelectorAll(CTL)].filter(e=>vis(e)&&!e.disabled&&!e.readOnly&&!['submit','button','image','reset','search'].includes(e.type)&&!e.closest('nav,footer,[role=search]'));
 f.forEach((e,i)=>e.setAttribute('data-turbo',i));
-const b=[...document.querySelectorAll('button,input[type=submit],[role=button]')].filter(e=>vis(e)&&!e.closest('nav,footer,[role=search]'));
+const b=[...document.querySelectorAll('button,input[type=submit],[role=button]')].filter(e=>vis(e)&&!e.disabled&&!e.closest('nav,footer,[role=search]'));
 b.forEach((e,i)=>e.setAttribute('data-turbo-b',i));
-return JSON.stringify({url:location.href,text:txt(document.querySelector('main')||document.body),
+const pick=e=>e.type=='radio'||e.type=='checkbox'&&e.name&&document.getElementsByName(e.name).length>1;
+return JSON.stringify({url:location.href,text:txt(document.querySelector('main')||document.body),said:window.__turbo||[],
  alerts:[...document.querySelectorAll('[role=alert],[aria-invalid=true]')].filter(vis).map(e=>{const w=e.closest('label,fieldset,div,p');return (txt(w)||txt(e)).slice(0,200)}).filter(Boolean),
- fields:f.map((e,i)=>({i,type:e.tagName=='SELECT'?'select':e.tagName=='TEXTAREA'?'textarea':e.type,label:own(e),group:e.type=='radio'||e.type=='checkbox'?group(e):'',value:e.value,shown:e.tagName=='SELECT'&&e.selectedOptions[0]?e.selectedOptions[0].text.trim():'',checked:!!e.checked,required:e.required||e.getAttribute('aria-required')=='true',options:e.tagName=='SELECT'?[...e.options].map(o=>o.text.trim()):[]})),
- buttons:b.map((e,i)=>({i,text:txt(e)||e.value||''}))})})()"""
+ fields:f.map((e,i)=>({i,type:e.tagName=='SELECT'?'select':e.tagName=='TEXTAREA'?'textarea':e.type,label:own(e),name:e.name||e.id||'',box:box(e),group:pick(e)?group(e):'',pick:pick(e),
+  value:e.value,shown:e.tagName=='SELECT'?[...e.selectedOptions].map(o=>o.text.trim()).join(', '):e.value,checked:!!e.checked,required:e.required||e.getAttribute('aria-required')=='true',
+  bad:e.validationMessage||'',max:e.maxLength||-1,options:e.tagName=='SELECT'?[...e.options].filter(o=>!o.disabled).map(o=>[o.text.trim().replace(/\s+/g,' '),o.value]):[]})),
+ buttons:b.map((e,i)=>({i,text:txt(e)||e.value||'',send:!!e.form&&e.type=='submit'}))})})()"""
+
+# Sets fields the way a page script can see it: through the native setter, with input and change events. Boxes are clicked.
+SET = r"""(todo=>{for(const [i,op,v] of todo){const e=document.querySelector(`[data-turbo="${i}"]`);if(!e)continue;
+if(op=='click'){e.click();continue}
+if(op=='select'){const o=[...e.options].find(o=>o.value===v);if(o)o.selected=true}
+else Object.getOwnPropertyDescriptor(e.tagName=='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set.call(e,v);
+e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));e.dispatchEvent(new FocusEvent('blur'));e.dispatchEvent(new FocusEvent('focusout',{bubbles:true}))}return 1})"""
 GO = re.compile(r"^(start|begin|next|continue|save (and|&) continue|proceed|review)\b", re.I)
-END = re.compile(r"^(submit|send|finish|confirm|complete|apply|register|book|place)\b", re.I)
+END = re.compile(r"^(submit|send|finish|confirm|complete|apply|register|book|place|sign up|enroll|request)\b", re.I)
+SMALL = {"the", "a", "an", "of", "your", "you", "to", "do", "is", "are", "have", "in", "for", "and", "or", "i", "my", "any", "at", "on", "this", "that", "will", "be", "we", "if", "please", "enter"}
+SAME = {"dob": "date birth", "tel": "phone", "telephone": "phone", "mobile": "phone", "mail": "email", "postcode": "zip", "postal": "zip", "qty": "quantity", "num": "number", "no": "number",
+        "nr": "number", "addr": "address", "org": "organization", "desc": "description", "fname": "first name", "mname": "middle name", "lname": "last name", "surname": "last name", "dt": "date", "nm": "name"}
+NOISE = {"cd", "txt", "flag", "ind", "yn", "val"}         # endings of column names that say nothing
+MILD = ("kept", "empty", "digits")                        # notes that are reported and do not stop anything
+YES, NO = {"true", "yes", "y", "checked", "on", "1", "x"}, {"false", "no", "n", "not checked", "unchecked", "off", "0", ""}
 
 
 class Stop(Exception):
@@ -35,7 +66,12 @@ class Stop(Exception):
 
 
 def ab(*a):
-    r = subprocess.run(["agent-browser", *a], capture_output=True, text=True, timeout=60)
+    try:
+        r = subprocess.run(["agent-browser", *a], capture_output=True, text=True, timeout=90)
+    except subprocess.TimeoutExpired:
+        raise Stop(f"agent-browser {a[0]} did not answer in 90 seconds")
+    except FileNotFoundError:
+        raise Stop("agent-browser is not installed or not on PATH")
     if r.returncode:
         raise Stop(f"agent-browser {a[0]} failed: {(r.stderr or r.stdout).strip()[:300]}")
     return r.stdout
@@ -46,120 +82,443 @@ def scan():
         time.sleep(wait)
         try:
             d = json.JSONDecoder().raw_decode(re.search(r'"\{.*|\{.*', ab("eval", SCAN), re.S)[0])[0]
-            return json.loads(d) if isinstance(d, str) else d
+            page = json.loads(d) if isinstance(d, str) else d
+            break
         except (ValueError, TypeError, Stop) as e:
             err = e
-    raise Stop(f"could not read the page: {err}")
+    else:
+        raise Stop(f"could not read the page: {err}")
+    seen = {}
+    for f in page["fields"]:
+        f["ask"] = f["group"] if f["pick"] else re.sub(r"[\s*:]+$", "", f["label"])
+        if not f["pick"]:
+            seen.setdefault(norm(f["ask"]), []).append(f)
+    for same in seen.values():          # two questions with the same words must not share one answer
+        if len(same) > 1:
+            told = len({x["box"] for x in same}) == len(same)
+            for n, x in enumerate(same, 1):
+                x["ask"] = f'{x["box"]}: {x["ask"]}' if told and x["box"] else f'{x["ask"]} #{n}'
+    return page
 
 
 def norm(s):
-    return re.sub(r"[^a-z0-9]+", " ", str(s).lower().replace("(optional)", "")).strip()
+    s = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", str(s))
+    return re.sub(r"[^\w]+|_", " ", s.lower().replace("(optional)", "")).strip()
 
 
-def truth(v):
-    return norm(v) in ("true", "yes", "checked", "on", "1")
+def words(s):
+    out = set()
+    for w in norm(s).split():
+        out |= set(SAME.get(w, w).split())
+    return (out - SMALL - NOISE) or out
 
 
-def step(f, page, ans):
-    """The browser command that brings one field to its answer, or None when it is already right."""
-    sel, kind = f'[data-turbo="{f["i"]}"]', f["type"]
-    ask = f["group"] if kind == "radio" else f["label"]
-    if norm(ask) not in ans:
-        peers = [x for x in page["fields"] if kind == "radio" and x["type"] == kind and x["group"] == f["group"]]
-        if any(x["checked"] for x in peers) or kind == "checkbox" and not f["required"] or kind not in ("radio", "checkbox") and f["value"]:
-            return None                  # already answered on the page, or an optional box
-        raise Stop(f"no answer for the question {ask!r}" + (f", options: {f['options'] or [x['label'] for x in peers]}" if f["options"] or peers else ""))
-    v = ans[norm(ask)]
-    if kind == "radio":
-        names = [x["label"] for x in page["fields"] if x["type"] == kind and x["group"] == f["group"]]
-        if norm(v) not in map(norm, names):
-            raise Stop(f"{ask!r} has no option {v!r}, it has {names}")
-        return ("check", sel) if norm(v) == norm(f["label"]) and not f["checked"] else None
-    if kind == "checkbox":
-        return ("check" if truth(v) else "uncheck", sel) if truth(v) != f["checked"] else None
-    if kind == "select":
-        hit = [o for o in f["options"] if norm(o) == norm(v)]
-        if not hit:
-            raise Stop(f"{ask!r} has no option {v!r}, it has {f['options']}")
-        return ("select", sel, hit[0]) if f["shown"] != hit[0] else None
-    if kind == "file":
-        return ("upload", sel, str(v)) if not f["value"] else None
-    return ("fill", sel, str(v)) if f["value"] != str(v) else None
+def alike(a, b):
+    a, b = sorted((a, b), key=len)
+    same = len(os.path.commonprefix((a, b)))
+    rest = iter(b)
+    short = 3 <= len(a) <= 5 and a[0] == b[0] and not re.search("[aeiou]", a[1:]) and all(c in rest for c in a)    # acct, mgr, qty
+    return a == b or same == len(a) >= 3 or same >= 5 and same >= .6 * len(a) or short
 
 
-def fill_page(ans):
-    """Look, fill, look again until every visible question holds its answer. An answer can reveal another question."""
-    tries = {}
-    while True:
-        page, dirty = scan(), False
+def all_in(a, b):
+    return all(any(alike(x, y) for y in b) for x in a)
+
+
+def overlap(a, b):
+    """How far the shorter name is contained in the longer one: 0 when a word of the shorter one is missing."""
+    first = ["".join(w[0] for w in norm(t).split()) for t in (a, b)]         # mrn is medical record number
+    for one, letters in ((a, first[1]), (b, first[0])):
+        if 3 <= len(norm(one)) <= 5 and norm(one) in letters:
+            return len(norm(one)) / len(letters)
+    a, b = sorted((words(a), words(b)), key=len)
+    return len(a) / len(b) if a and all_in(a, b) else 0
+
+
+def empty(v):
+    return v is None or v == "" or v == []
+
+
+def plain(kind, v):
+    """The text for an input. Date and time inputs want ISO form. A date that can be read in two ways is refused."""
+    v = str(v) if kind == "textarea" else re.sub(r"\s*\n\s*", " ", str(v)).strip()
+    t = re.fullmatch(r"(\d{1,2}):(\d\d)(?::00)?\s*([ap])?\.?m?\.?", v, re.I) if kind == "time" else None
+    if t:
+        return f"{int(t[1]) % 12 + 12 * (t[3].lower() == 'p') if t[3] else int(t[1]):02d}:{t[2]}"
+    if kind != "date" or re.fullmatch(r"\d{4}-\d\d-\d\d", v):
+        return v
+    m = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})", v)
+    if m and int(m[1]) <= 12 and int(m[2]) <= 12 and m[1] != m[2]:
+        raise ValueError(f"the date {v!r} can be read in two ways, give it as YYYY-MM-DD")
+    v = re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", re.sub(r"[T ]00:00.*$", "", v)).replace(",", "")
+    for form in ("%Y/%m/%d", "%Y.%m.%d", "%Y%m%d", "%m/%d/%Y", "%d/%m/%Y", "%d.%m.%Y", "%m-%d-%Y", "%d-%m-%Y", "%B %d %Y", "%b %d %Y", "%d %B %Y", "%d %b %Y"):
+        try:
+            return datetime.datetime.strptime(v, form).date().isoformat()
+        except ValueError:
+            pass
+    raise ValueError(f"cannot read the date {v!r}, give it as YYYY-MM-DD")
+
+
+def yes_no(v):
+    return isinstance(v, bool) or not empty(v) and norm(v) in YES | NO
+
+
+def option(v, names):
+    """(index, sure) of the one option an answer means, or None."""
+    v = {True: "Yes", False: "No"}.get(v, v) if isinstance(v, bool) else v
+    want = norm(v)
+    for how in (lambda t, x: t == str(v).strip(), lambda t, x: norm(t) == want, lambda t, x: norm(x) == want and x != "", lambda t, x: norm(t).replace(" ", "") == want.replace(" ", "")):
+        hit = [i for i, (t, x) in enumerate(names) if how(t, x)]
+        if hit:
+            return (hit[0], True) if len(hit) == 1 else None
+    near = [i for i, (t, x) in enumerate(names) if x != "" and overlap(v, t)]
+    return (near[0], False) if len(near) == 1 else None
+
+
+class Form:
+    """One record on its way through the form. What was learned about the form is kept in a private file for a day, without the answers."""
+
+    def __init__(self, a):
+        self.a, self.submit = a, a.submit
+        d = Path(tempfile.gettempdir()) / f"agent-turbo-{os.getuid() if hasattr(os, 'getuid') else 'u'}"
+        d.mkdir(mode=0o700, exist_ok=True)
+        self.file = d / (hashlib.sha256(os.environ.get("AGENT_BROWSER_SESSION", "").encode()).hexdigest()[:16] + ".form.json")
+        old = json.loads(self.file.read_text()) if self.file.exists() and time.time() - self.file.stat().st_mtime < 86400 else {}
+        if a.url and old.get("url") != a.url:
+            old = {}
+        self.known = {"url": a.url or old.get("url"), "map": old.get("map", {}), "ignore": old.get("ignore", []), "shown": old.get("shown", []), "used": old.get("used", {}), "digits": old.get("digits", [])}
+
+    def save(self):
+        with os.fdopen(os.open(self.file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump(self.known, f)
+
+    def start(self, raw, resume, all):
+        self.raw, self.notes, self.all = raw, {}, all
+        self.keys = {norm(k): k for k in raw}
+        if not resume:
+            self.known["used"] = {}
+        self.used = self.known["used"]                      # key -> the questions it answered
+        for a, b in self.a.map.items():
+            if b is None or b == "":
+                self.known["map"][norm(a)] = None
+                continue
+            if norm(b) not in self.keys and norm(a) in self.keys:
+                a, b = b, a                                 # given the other way round
+            if norm(b) not in self.keys:
+                raise Stop(f"--map: {b!r} is not a key in the data, the keys are {list(raw)}")
+            self.known["map"][norm(a)] = norm(b)
+        self.known["ignore"] = sorted({*self.known["ignore"], *map(norm, self.a.ignore)})
+
+    def note(self, key, text):
+        self.notes[key[0] + ":" + hashlib.sha256(json.dumps(key).encode()).hexdigest()[:16]] = text
+
+    def left(self):
+        """Answers that say something and that no question has used."""
+        return [k for n, k in self.keys.items() if n not in self.used and n not in self.known["ignore"] and not empty(self.raw[k]) and self.raw[k] is not False]
+
+    def find(self, f, page):
+        """The data key for one question: the same words, the page's own field name, a given map, or the one similar name."""
+        ask = f["ask"]
+        names = [norm(ask), norm(re.sub(r"\(.*?\)", "", ask)), norm(f["name"])]
+        choice = f["pick"] or f["options"]
+        wrong = lambda k: choice and self.values(k) and not self.fits(k, f, page) and any(self.fits(x, f, page) for x in self.keys if self.used.get(x, [ask]) == [ask])
+        for n in names:
+            k = self.known["map"].get(n, "")
+            if k is None or k in self.keys and not wrong(k):
+                return k or ""
+        for n in names:
+            if n and n in self.keys and not wrong(n):
+                if self.used.get(n, [ask]) != [ask]:
+                    self.note(["again", n, ask], f"{self.keys[n]!r} was used for {self.used[n][0]!r} and for {ask!r}")
+                return n
+        # No sure match. Look for the one free key with a similar name, or with a similar question given by --map.
+        here = {k for q in page["fields"] for k in (norm(q["ask"]), norm(re.sub(r"\(.*?\)", "", q["ask"])))}
+        named = {k for q in page["fields"] for k in (norm(q["ask"]), norm(re.sub(r"\(.*?\)", "", q["ask"]))) if k in self.keys and (self.fits(k, q, page) or not self.values(k))}
+        taken = named | {k for q, k in self.known["map"].items() if q in here} | set(self.known["ignore"])
+        free = [k for k in self.keys if self.used.get(k, [ask]) == [ask] and k not in taken]
+        if choice:                                          # the answers must be choices of this question, in every record
+            free = [k for k in free if self.fits(k, f, page)]
+        called = {k: [k] + [q for q, x in self.known["map"].items() if x == k] for k in free}
+        score = lambda k, q: max(overlap(n, t) for n in called[k] for t in (q["ask"], re.sub(r"\(.*?\)", "", q["ask"])))
+        rank = sorted(((score(k, f), k) for k in free), reverse=True)
+        if not rank or not rank[0][0]:                      # no name helps, but maybe only one key holds such answers
+            free = [k for k in free if choice and not all(yes_no(v) for v in self.values(k))]
+            alone = len(free) == 1 and not any(self.fits(free[0], q, page) for q in page["fields"] if q["ask"] != ask and (q["pick"] or q["options"]))
+            return free[0] + "?" if alone else None
+        s, k = rank[0]
+        if len(rank) > 1 and rank[1][0] == s or any(score(k, q) >= s for q in page["fields"] if q["ask"] != ask and self.fits(k, q, page)):
+            return None
+        return k + "?"
+
+    def values(self, k):
+        return [v for r in self.all for n, v in r.items() if norm(n) == k and not empty(v)]
+
+    def fits(self, k, q, page):
+        """Could every answer under this key, in all records, be an answer to this question?"""
+        names = [(x["label"], x["value"]) for x in page["fields"] if x["pick"] and x["ask"] == q["ask"]] or q["options"]
+        vals = self.values(k)
+        if not names:
+            return q["type"] != "checkbox" or all(map(yes_no, vals))
+        return bool(vals) and all(option(x, names) for v in vals for x in (v if isinstance(v, list) else [v]))
+
+    def plan(self, page):
+        """What to change on this page, and everything that is wrong with it."""
+        todo, wrong, files, done = [], [], [], set()
+        own = {f["ask"] for f in page["fields"] if f["pick"] and f["type"] == "checkbox" and {norm(f["label"])} & {*self.keys, *self.known["map"]}}
+        for f in page["fields"]:                            # boxes of one group that the data names one by one
+            if f["pick"] and f["ask"] in own:
+                f["pick"], f["ask"] = False, f["label"]
         for f in page["fields"]:
-            cmd = step(f, page, ans)
-            if cmd:
-                k = (f["type"], f["group"], f["label"])
-                tries[k] = tries.get(k, 0) + 1
-                if tries[k] > 3:
-                    raise Stop(f"{f['label']!r} does not keep the value {cmd[-1]!r}, it shows {f['value']!r}")
-                ab(*cmd)
-                dirty = True
-                if cmd[0] != "fill":
-                    break                # the page may have changed, so number the fields again
-        if not dirty:
-            return page
+            ask, kind = f["ask"], f["type"]
+            if f["pick"]:
+                if ask in done:
+                    continue
+                done.add(ask)
+            peers = [x for x in page["fields"] if x["pick"] and x["ask"] == ask] if f["pick"] else []
+            names = [(x["label"], x["value"]) for x in peers] or f["options"]
+            can = f", options: {[t for t, x in names if x != ''][:40]}" if names else " (yes or no)" if kind == "checkbox" else f" ({kind})" if kind != "text" else ""
+            k = self.find(f, page)
+            if k == "":                                     # told to leave it alone
+                continue
+            if not k:
+                rest = self.left()
+                if kind == "checkbox" and not peers:        # false counts here: the box may be true in the next record
+                    rest = [n for q, n in self.keys.items() if q not in self.used and q not in self.known["ignore"] and yes_no(self.raw[n])]
+                filled = any(x["checked"] for x in peers) or not peers and kind != "checkbox" and f["value"]
+                if filled and rest:
+                    wrong.append(f"no answer for {ask!r}{can}, the page says {([x['label'] for x in peers if x['checked']] or f['shown'])!r}, null keeps that")
+                elif filled:
+                    now = [x["label"] for x in peers if x["checked"]] or f["shown"]
+                    self.note(["kept", ask], f"no answer for {ask!r}, the page already says {now!r}")
+                elif f["required"] or any(x["required"] for x in peers):
+                    wrong.append(f"no answer for {ask!r}{can}")
+                elif not rest or kind == "file":
+                    self.note(["empty", ask], f"no answer for {ask!r}, left {'unticked' if kind == 'checkbox' else 'empty'}")
+                else:
+                    wrong.append(f"no answer for {ask!r}{can}, not marked as required")
+                continue
+            guess, k = k.endswith("?"), k.rstrip("?")
+            v = self.raw[self.keys[k]]
+            if guess:
+                self.note(["name", k, ask], f"{self.keys[k]!r} was taken for {ask!r}: {'(hidden)' if kind == 'password' else repr(v)}")
+            self.used[k] = sorted({*self.used.get(k, []), ask})
+            try:
+                if f["pick"] and kind == "checkbox":
+                    want = [] if empty(v) else v if isinstance(v, list) else [v] if option(v, names) else re.split(r"\s*[,;]\s*", str(v))
+                    hits = {self.choose(ask, x, names) for x in want}
+                    todo += [[x["i"], "click", ""] for n, x in enumerate(peers) if (n in hits) != x["checked"]]
+                elif kind == "checkbox":
+                    if norm(v) not in YES | NO and v is not None:
+                        raise ValueError(f"{ask!r} is a box to tick, {v!r} is not yes or no")
+                    if (norm(v) in YES) != f["checked"]:
+                        todo.append([f["i"], "click", ""])
+                elif empty(v):
+                    if f["value"] and kind != "select" and not f["pick"]:
+                        todo.append([f["i"], "fill", ""])
+                elif f["pick"]:
+                    x = peers[self.choose(ask, v, names)]
+                    if not x["checked"]:
+                        todo.append([x["i"], "click", ""])
+                elif kind == "select":
+                    x = names[self.choose(ask, v, names)]
+                    if f["value"] != x[1]:
+                        todo.append([f["i"], "select", x[1]])
+                elif kind == "file":
+                    if not Path(str(v)).is_file():
+                        raise ValueError(f"{ask!r} needs a file, {v!r} is not one, give \"\" to leave it empty")
+                    if not f["value"]:
+                        files.append((f["i"], str(Path(str(v)).resolve())))
+                else:
+                    if isinstance(v, (dict, list)):
+                        v = ", ".join(map(str, v))
+                    v = plain(kind, v)
+                    if ask in self.known["digits"]:
+                        v = re.sub(r"\D", "", v)
+                    if kind == "number" and re.fullmatch(r"[$€£]?\s*\d{1,3}(,\d{3})*(\.\d+)?|[$€£]\s*\d+(\.\d+)?", v):
+                        v = re.sub(r"[$€£,\s]", "", v)
+                    if 0 < f["max"] < len(v):
+                        raise ValueError(f"{ask!r} takes {f['max']} characters, the answer has {len(v)}")
+                    if f["value"].replace("\r\n", "\n") != v:
+                        todo.append([f["i"], "fill", v])
+            except ValueError as e:
+                wrong.append(str(e))
+        return todo, files, wrong
 
+    def choose(self, ask, v, names):
+        hit = option(v, names)
+        if not hit:
+            raise ValueError(f"{ask!r} has no option {v!r}, it has {[t for t, x in names if x != '']}")
+        if not hit[1]:
+            self.note(["option", ask, norm(v)], f"{v!r} was taken for the option {names[hit[0]][0]!r} of {ask!r}")
+        return hit[0]
 
-def run(raw, submit):
-    ans = {norm(k): v for k, v in raw.items()}
-    for n in range(1, 26):
-        page = fill_page(ans)
-        nxt = [b for b in page["buttons"] if GO.match(b["text"])]
-        end = [b for b in page["buttons"] if END.match(b["text"])]
-        final = not nxt
-        if final and len(end) != 1:
-            raise Stop(f"cannot tell which button to press: {[b['text'] for b in page['buttons']]}. Page: {page['text'][:1500]}")
-        button = end[0] if final else nxt[-1]
-        if final:
-            if not page["fields"]:
-                miss = [k for k, v in raw.items() if isinstance(v, str) and norm(v) not in ("", "checked", "not checked") and norm(v) not in norm(page["text"])]
-                if miss:
-                    raise Stop(f"the review page does not show the answers for {miss}. Page: {page['text'][:1500]}")
-            if not submit:
-                return f"READY, not submitted. {n} pages done, the next button is {button['text']!r}. Page: {page['text'][:1500]}"
-        ab("click", f'[data-turbo-b="{button["i"]}"]')
-        for _ in range(20):
-            after = scan()
-            changed = (after["url"], after["text"]) != (page["url"], page["text"])
-            if changed:
+    def fill(self, page):
+        """Fill, look again and repeat until every visible question holds its answer. An answer can reveal another question."""
+        for turn in range(8):
+            todo, files, wrong = self.plan(page)
+            if turn:                    # a phone or card field may put its own punctuation around the digits
+                has = {f["i"]: f["value"] for f in page["fields"]}
+                digits = lambda x: re.sub(r"\D", "", x)
+                todo = [t for t in todo if not (t[1] == "fill" and re.fullmatch(r"[\d\s()+./-]{7,}", t[2]) and digits(t[2]) == digits(has[t[0]]))]
+            if not todo and not files:
                 break
-            time.sleep(.25)
-        sent = "The final button was pressed, check whether it went through before trying again: " if final else ""
-        if after["alerts"]:
-            raise Stop(f"{sent}after {button['text']!r} the page shows errors: {after['alerts']}")
-        if not changed:
-            raise Stop(f"{sent}nothing changed after {button['text']!r}. Page: {after['text'][:1500]}")
-        if final:
-            return f"SUBMITTED. Result page: {after['text'][:1500]}"
-    raise Stop("more than 25 pages")
+            if turn > 2:                # the page rejects or reformats a value that was set by script: type it like a person
+                for i, op, v in todo:
+                    if op == "fill":
+                        ab("fill", f'[data-turbo="{i}"]', v)
+            now = [t for t in todo if turn <= 2 or t[1] != "fill"]
+            if now:
+                ab("eval", f"{SET}({json.dumps(now)})")
+            for i, path in files:
+                ab("upload", f'[data-turbo="{i}"]', path)
+            page = scan()
+        else:
+            f = {f["i"]: f for f in page["fields"]}
+            wrong += [f"{f[i]['ask']!r} does not keep the value {v!r}, it shows {f[i]['value']!r}" for i, op, v in todo if i in f]
+        told = " ".join(wrong)
+        wrong += [f"{f['ask']!r} is not accepted by the browser: {f['bad']}" for f in page["fields"] if f["bad"] and repr(f["ask"]) not in told]
+        if wrong:
+            rest = [k for n, k in self.keys.items() if n not in self.used and n not in self.known["ignore"] and not empty(self.raw[k])]
+            more = rest and any(GO.match(b["text"]) for b in page["buttons"])
+            raise Stop("Everything on this page that needs you (no need to look at the page):\n- " + "\n- ".join(wrong) + (f"\nKeys in the data that no question has used yet: {rest}" if rest else "")
+                       + self.told(self.fresh()) + '\nThe other answers on this page are filled in. Correct the data, or name the key with --map \'{"question": "key"}\' (null leaves the question alone, earlier pairs are remembered).'
+                       + ("\nLater pages may ask for the other keys. Give likely question words for each of them in the same --map now, a near match is enough." if more else ""))
+        return page
+
+    def bare(self, page, after):
+        """The page refused numbers with punctuation: remember to send only their digits. True when there is something new to try."""
+        text = " ".join(after["alerts"])
+        new = [f["ask"] for f in page["fields"] if f["ask"] in text and f["ask"] not in self.known["digits"] and any(x["ask"] == f["ask"] for x in after["fields"])
+               and re.fullmatch(r"(?=.*[\s()./-])[\d\s()./-]{5,}", f["value"]) and not re.fullmatch(r"\d{4}-\d\d-\d\d|\d+\.\d+", f["value"])]
+        self.known["digits"] += new
+        for x in new:
+            self.note(["digits", x], f"{x!r} was refused with its punctuation, so only the digits are sent")
+        return bool(new)
+
+    def run(self, raw, resume, all):
+        self.start(raw, resume, all)
+        for n in range(1, 41):
+            page = self.fill(scan())
+            text = lambda b: (self.a.button or "").lower() == b["text"].lower() if self.a.button else END.match(b["text"])
+            nxt = [b for b in page["buttons"] if GO.match(b["text"]) and not (self.a.button and text(b))]
+            end = [b for b in page["buttons"] if text(b)] or [b for b in page["buttons"] if b["send"]]
+            final = not nxt
+            if final and len(end) != 1:
+                raise Stop(f"cannot tell which button is the final one, name it with --button: {[b['text'] for b in page['buttons']]}. Page: {page['text'][:1500]}")
+            if final:
+                self.last_look(page, end[0]["text"])
+                if not self.submit:
+                    return f"READY, not sent. The next button is {end[0]['text']!r}.{self.told(self.notes)}\n{self.shows(page)}"
+            button = end[0] if final else nxt[-1]
+            self.save()
+            ab("eval", "window.__turbo=[];window.alert=m=>{window.__turbo.push(String(m))};window.confirm=m=>{window.__turbo.push(String(m));return true};1")
+            ab("click", f'[data-turbo-b="{button["i"]}"]')
+            for _ in range(20):
+                after = scan()
+                if (after["url"], after["text"], after["said"]) != (page["url"], page["text"], []):
+                    break
+                time.sleep(.25)
+            sent = "The final button was pressed. Check whether it went through before you try again. " if final else ""
+            if after["alerts"] and not final and self.bare(page, after):
+                continue
+            if after["alerts"]:
+                raise Stop(f"{sent}After {button['text']!r} the page shows errors: {after['alerts']}")
+            if (after["url"], after["text"], after["said"]) == (page["url"], page["text"], []):
+                raise Stop(f"{sent}Nothing changed after {button['text']!r}. Page: {after['text'][:1500]}")
+            if final:
+                return "SUBMITTED. " + (f"The page said: {after['said']}. " if after["said"] else "") + f"Result page: {after['text'][:1500]}" + self.told({k: v for k, v in self.notes.items() if k.split(":")[0] in MILD})
+        raise Stop("more than 40 pages")
+
+    def last_look(self, page, button):
+        """Before the final button: no unused answers, and nothing doubtful that was not shown."""
+        rest = self.left()
+        if rest:
+            raise Stop(f"Not sent. No question used these answers: { {k: self.raw[k] for k in rest} }. Match them with --map '{{\"question\": \"key\"}}' if they belong here, or leave them out with --ignore {','.join(rest)!r}. For a question on an earlier page use --start instead of --resume."
+                       + self.told(self.fresh()))
+        if not page["fields"]:
+            text = norm(page["text"]).replace(" ", "")
+            miss = [k for n, k in self.keys.items() if n in self.used and isinstance(self.raw[k], (str, int, float)) and norm(self.raw[k]) not in YES | NO and norm(self.raw[k]).replace(" ", "") not in text]
+            if miss:
+                self.note(["review", sorted(miss)], f"the review page does not show the answers for {miss} in the same words")
+        new = self.fresh()
+        if self.submit and new:
+            raise Stop(f"Not sent yet, {button!r} is next.{self.told(new)}\n{self.shows(page)}\nCorrect the data or --map if something is wrong")
+
+    def fresh(self):
+        """Doubtful points that were not shown yet. After this they count as shown."""
+        new = {k: v for k, v in self.notes.items() if k not in self.known["shown"] and k.split(":")[0] not in MILD}
+        self.known["shown"] = sorted({*self.known["shown"], *new})
+        self.save()
+        return new
+
+    def told(self, notes):
+        return "\nCheck:\n- " + "\n- ".join(notes.values()) if notes else ""
+
+    def shows(self, page):
+        if not page["fields"]:
+            no = [q for k, asks in self.used.items() for q in asks if k in self.keys and norm(self.raw[self.keys[k]]) in NO]
+            return f"Page: {page['text'][:1500]}" + (f"\nAnswered no as the data says (a box left unticked can look blank here): {no}" if no else "")
+        rows = {}
+        for f in page["fields"]:
+            if f["pick"]:
+                rows.setdefault(f["ask"], []).extend([f["label"]] if f["checked"] else [])
+            else:
+                rows[f["ask"]] = f["checked"] if f["type"] == "checkbox" else "(hidden)" if f["type"] == "password" and f["value"] else f["shown"][:80]
+        return "The page holds: " + json.dumps(rows, ensure_ascii=False)
+
+
+def flat(d, pre=""):
+    """Nested objects become one level: {"address": {"zip": 1}} is the key "address zip"."""
+    out = {}
+    for k, v in d.items():
+        out.update(flat(v, f"{pre}{k} ") if isinstance(v, dict) else {f"{pre}{k}": v})
+    return out
+
+
+def read(path):
+    text = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8-sig")
+    try:
+        d = json.loads(text)
+    except ValueError:
+        if path == "-" or text.lstrip()[:1] in "[{":
+            raise
+        d = list(csv.DictReader(io.StringIO(text), dialect=csv.Sniffer().sniff(text[:4000], ",;\t|")))
+    if isinstance(d, dict) and len(d) == 1 and isinstance(next(iter(d.values())), list):
+        d = next(iter(d.values()))
+    d = d if isinstance(d, list) else [d]
+    if not d or not all(isinstance(x, dict) for x in d):
+        raise ValueError("the data must be an object, a list of objects or a CSV file with a header")
+    return [flat(x) for x in d]
 
 
 def main():
     p = argparse.ArgumentParser(usage=__doc__)
-    p.add_argument("answers")
+    p.add_argument("data")
     p.add_argument("--url")
     p.add_argument("--submit", action="store_true")
+    p.add_argument("--map", default={}, type=lambda s: json.loads(s if s.lstrip()[:1] == "{" else Path(s).read_text()))
+    p.add_argument("--ignore", default=[], type=lambda s: [x for x in s.split(",") if x.strip()])
+    p.add_argument("--resume", type=int, default=0)
+    p.add_argument("--start", type=int, default=1)
+    p.add_argument("--button")
     a = p.parse_args()
-    data = json.load(sys.stdin if a.answers == "-" else open(a.answers))
-    many = data if isinstance(data, list) else [data]
-    if len(many) > 1 and not a.url:
-        p.error("a list needs --url")
-    for i, ans in enumerate(many, 1):
+    try:
+        many = read(a.data)
+    except (OSError, ValueError, csv.Error) as e:
+        p.exit(2, f"cannot read {a.data}: {e}\n")
+    form = Form(a)
+    url = a.url or form.known["url"]
+    if not url or max(a.resume, a.start) > len(many):
+        p.exit(2, "give --url, and --resume with the number of a record in the data\n")
+    for i in range(max(1, a.resume, a.start), len(many) + 1):
         try:
-            if a.url:
-                ab("open", a.url)
-            print(f"[{i}/{len(many)}] {run(ans, a.submit)}", flush=True)
+            if i != a.resume:
+                ab("open", url)
+            print(f"[{i}/{len(many)}] {form.run(many[i - 1], i == a.resume, many)}", flush=True)
         except Stop as e:
+            form.save()
             print(f"[{i}/{len(many)}] STOPPED. {e}")
-            if len(many) > 1:
-                print(f"Records before number {i} are done, the ones after it were not started. Pass only what is left.")
+            print(f"Then run the same command with --resume {i}: it goes on from this page" + (f", and records 1 to {i - 1} are not touched again." if i > 1 else "."))
             sys.exit(3)
 
 

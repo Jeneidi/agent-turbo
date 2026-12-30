@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "agent-turbo",
-      "description": "Finish the same agent work in fewer requests: shared rules, attached files, unchanged-output diffs, and one-call helpers for waiting, web forms and failing tests.",
+      "description": "Finish the same agent work in fewer requests. One rule set for every session and subagent, plus one-call helpers for web forms, failing tests and waiting.",
       "source": "./"
     }
   ]

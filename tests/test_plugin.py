@@ -1,4 +1,4 @@
-import json, os, shutil, subprocess, sys, tempfile, textwrap, time, unittest
+import argparse, importlib.machinery, importlib.util, json, os, re, shutil, subprocess, sys, tempfile, textwrap, time, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -7,87 +7,32 @@ sys.path.insert(0, str(ROOT / "bench"))
 
 
 class HookTests(unittest.TestCase):
-    def setUp(self):
-        self.dir = tempfile.TemporaryDirectory()
-        self.addCleanup(self.dir.cleanup)
-        self.tmp = Path(self.dir.name).resolve()
-
     def hook(self, event, root=ROOT, **data):
         """Run the command registered in hooks.json, the way Claude Code does."""
         (entry,) = json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"][event]
-        r = subprocess.run(["sh", "-c", entry["hooks"][0]["command"]], input=json.dumps({"hook_event_name": event, "session_id": "s1", "cwd": str(self.tmp), **data}),
-                           env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(root), "TMPDIR": str(self.tmp)}, capture_output=True, text=True)
+        r = subprocess.run(["sh", "-c", entry["hooks"][0]["command"]], input=json.dumps({"hook_event_name": event, "session_id": "s1", **data}),
+                           env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(root)}, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        return json.loads(r.stdout)["hookSpecificOutput"] if r.stdout else {}
-
-    def bash(self, text, **data):
-        out = self.hook("PostToolUse", tool_name="Bash", tool_response={"stdout": text, "stderr": "", "interrupted": False}, **data)
-        return out.get("updatedToolOutput", {}).get("stdout")
+        return json.loads(r.stdout)["hookSpecificOutput"]
 
     def test_main_session_and_workers_get_the_rules(self):
         for event in ("SessionStart", "SubagentStart"):
             text = self.hook(event)["additionalContext"]
-            self.assertIn("turbo-form", text)
+            self.assertIn(f"{ROOT}/bin/turbo-form", text)          # the full path works in a shell without the plugin on PATH
             self.assertNotIn("description:", text)
             for keep in ("one real check", "unverified", "Never include secrets"):
                 self.assertIn(keep, text)
 
+    def test_no_hook_sees_prompts_files_or_tool_output(self):
+        """Version 2 attached files that a prompt named, also files the user's permission rules deny."""
+        self.assertEqual(set(json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"]), {"SessionStart", "SubagentStart"})
+
     def test_missing_rules_do_not_block_the_session(self):
-        copy = self.tmp / "plugin"
-        shutil.copytree(ROOT / "hooks", copy / "hooks")
-        r = subprocess.run([sys.executable, copy / "hooks/turbo.py"], input='{"hook_event_name": "SessionStart"}', capture_output=True, text=True)
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copytree(ROOT / "hooks", Path(d, "hooks"))
+            r = subprocess.run([sys.executable, Path(d, "hooks/turbo.py")], input='{"hook_event_name": "SessionStart"}', capture_output=True, text=True)
         self.assertEqual((r.returncode, r.stdout), (1, ""))      # 1 is a visible warning, 2 would block some events
         self.assertIn("continuing without it", r.stderr)
-
-    def test_named_files_are_attached(self):
-        (self.tmp / "small.csv").write_text("a,b\n1,2\n")
-        (self.tmp / "big.log").write_text("first line\n" + "x" * 9000 + "\nlast line\n")
-        text = self.hook("UserPromptSubmit", prompt="Compare small.csv with big.log, please.")["additionalContext"]
-        self.assertIn("a,b\n1,2", text)
-        self.assertIn("first line", text)
-        self.assertIn("last line", text)
-        self.assertLess(len(text), 3000)
-        self.assertEqual(self.hook("UserPromptSubmit", prompt="Say hello."), {})
-
-    def test_secrets_and_outside_files_are_not_attached(self):
-        inner = self.tmp / "work"
-        inner.mkdir()
-        (self.tmp / "outside.txt").write_text("OUTSIDE")
-        for name in (".env", "prod.env", "server.key", "my_credentials.json"):
-            (inner / name).write_text("SECRET")
-        self.assertEqual(self.hook("UserPromptSubmit", cwd=str(inner), prompt="Read ../outside.txt .env prod.env server.key my_credentials.json"), {})
-
-    def test_a_worker_brief_gets_the_files_it_names(self):
-        (self.tmp / "plan.md").write_text("step one")
-        new = self.hook("PreToolUse", tool_name="Agent", tool_input={"prompt": "Follow plan.md", "subagent_type": "x"})["updatedInput"]
-        self.assertTrue(new["prompt"].startswith("Follow plan.md"))
-        self.assertIn("step one", new["prompt"])
-        self.assertEqual(new["subagent_type"], "x")
-
-    def test_repeated_output_is_shortened_and_still_readable_in_full(self):
-        page = "\n".join(f"- item {i}" for i in range(100))
-        self.assertIsNone(self.bash(page))
-        again = self.bash(page)
-        self.assertIn("Output unchanged", again)
-        self.assertLess(len(again), len(page) / 2)
-        changed = page.replace("item 50", "item fifty")
-        diff = self.bash(changed)
-        self.assertIn("-- item 50", diff)
-        self.assertIn("+- item fifty", diff)
-        self.assertEqual(Path(diff.split("Full copy: ")[1].splitlines()[0]).read_text(), changed)
-
-    def test_a_worker_is_never_told_unchanged_about_output_it_did_not_see(self):
-        page = "row\n" * 300
-        self.bash(page)
-        self.assertIsNone(self.bash(page, agent_id="worker-1"))
-        self.hook("PreCompact")
-        self.assertIsNone(self.bash(page))
-
-    def test_short_and_new_outputs_are_untouched(self):
-        self.assertIsNone(self.bash("ok"))
-        self.assertIsNone(self.bash("ok"))
-        self.bash("a\n" * 400)
-        self.assertIsNone(self.bash("\n".join(str(i) for i in range(400))))
 
 
 class ResultTests(unittest.TestCase):
@@ -152,39 +97,128 @@ class HelperTests(unittest.TestCase):
             self.assertEqual(r.returncode, 0)
             self.assertNotIn("Functions most linked", r.stdout)
 
-    @unittest.skipUnless(shutil.which("agent-browser"), "needs agent-browser")
-    def test_form_is_filled_checked_and_submitted_once(self):
+
+def load_form():
+    loader = importlib.machinery.SourceFileLoader("turbo_form", str(ROOT / "bin/turbo-form"))
+    m = importlib.util.module_from_spec(importlib.util.spec_from_loader("turbo_form", loader))
+    loader.exec_module(m)
+    return m
+
+
+class FormRuleTests(unittest.TestCase):
+    """The decisions of turbo-form, without a browser."""
+
+    def setUp(self):
+        self.m = load_form()
+
+    def plan(self, raw, *fields, map={}, records=None):
+        page = {"fields": [{"i": i, "type": "text", "label": "", "name": "", "group": "", "pick": False, "value": "", "shown": "", "checked": False, "required": False,
+                            "bad": "", "max": -1, "options": [], **f} for i, f in enumerate(fields)]}
+        for f in page["fields"]:
+            f["ask"] = f["group"] if f["pick"] else f["label"]
+        form = self.m.Form.__new__(self.m.Form)
+        form.a = argparse.Namespace(map=map, ignore=[])
+        form.known = {"map": {}, "ignore": [], "shown": [], "used": {}, "digits": []}
+        form.start(raw, False, records or [raw])
+        return form, *form.plan(page)
+
+    def test_names_that_match_and_names_that_must_not(self):
+        for a, b in (("acct_type", "Account Type"), ("mrn", "Medical Record Number"), ("dob", "Date of Birth"), ("birth", "Date of birth (YYYY-MM-DD)"), ("Allergies", "I have allergies")):
+            self.assertGreater(self.m.overlap(a, b), 0, (a, b))
+        for a, b in (("contract", "Contact name"), ("card_brand", "Card type"), ("id", "Paid"), ("company", "Full name")):
+            self.assertEqual(self.m.overlap(a, b), 0, (a, b))
+
+    def test_a_similar_name_is_used_and_reported(self):
+        form, todo, _, wrong = self.plan({"email": "a@b.c", "Allergies": True}, {"label": "Email address"}, {"label": "I have allergies", "type": "checkbox"})
+        self.assertEqual((todo, wrong), ([[0, "fill", "a@b.c"], [1, "click", ""]], []))
+        self.assertEqual(len([k for k in form.notes if k.split(':')[0] not in self.m.MILD]), 2)
+
+    def test_an_answer_nobody_used_is_reported_as_left(self):
+        form, *_ = self.plan({"Name": "Ada", "secret handshake": "xyz", "note": "", "flag": False}, {"label": "Name"})
+        self.assertEqual(form.left(), ["secret handshake"])
+
+    def test_a_box_is_asked_for_when_a_yes_or_no_is_left_over(self):
+        wrong = self.plan({"mktg": False}, {"label": "Send me the newsletter", "type": "checkbox"})[3]
+        self.assertIn("newsletter", wrong[0])
+
+    def test_two_equal_candidates_are_a_question_not_a_guess(self):
+        wrong = self.plan({"home phone": "1", "work phone": "2"}, {"label": "Phone", "required": True})[3]
+        self.assertIn("no answer for 'Phone'", wrong[0])
+
+    def test_choices_decide_between_similar_names(self):
+        rows = [{"workshop": "Yes", "workshop_session": "Design"}, {"workshop": "No", "workshop_session": None}]
+        radio = [{"label": x, "value": x, "type": "radio", "group": "Attend a workshop?", "pick": True} for x in ("Yes", "No")]
+        select = {"label": "Workshop", "type": "select", "options": [("", ""), ("Databases", "1"), ("Design", "2")]}
+        _, todo, _, wrong = self.plan(rows[0], *radio, select, records=rows)
+        self.assertEqual((todo, wrong), ([[0, "click", ""], [2, "select", "2"]], []))
+
+    def test_a_value_that_does_not_fit_stops(self):
+        for field, value, say in (({"type": "checkbox"}, "maybe", "not yes or no"), ({"type": "select", "options": [("A", "a")]}, "B", "has no option"),
+                                  ({"type": "date"}, "02/01/2027", "read in two ways"), ({"max": 3}, "abcd", "takes 3 characters"), ({"type": "file"}, "/no/such/file", "needs a file")):
+            _, todo, files, wrong = self.plan({"Q": value}, {"label": "Q", **field})
+            self.assertEqual((todo, files), ([], []))
+            self.assertIn(say, wrong[0])
+
+    def test_dates_times_and_numbers_get_the_form_the_browser_wants(self):
+        for kind, given, want in (("date", "1951/09/28", "1951-09-28"), ("date", "Feb 1, 2027", "2027-02-01"), ("date", "28/09/1951", "1951-09-28"), ("time", "6:30 PM", "18:30"), ("time", "12:05 am", "00:05")):
+            self.assertEqual(self.m.plain(kind, given), want)
+        self.assertEqual(self.plan({"Pay": "$4,569.50"}, {"label": "Pay", "type": "number"})[1], [[0, "fill", "4569.50"]])
+
+
+@unittest.skipUnless(shutil.which("agent-browser"), "needs agent-browser")
+class FormBrowserTests(unittest.TestCase):
+    PORT = 18473
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.box = Path(d.name).resolve()
+        (self.box / "c.json").write_text("{}")
+        self.env = {**os.environ, "AGENT_BROWSER_SESSION": f"turbo-test-{os.getpid()}", "AGENT_BROWSER_CONFIG": str(self.box / "c.json"), "TMPDIR": str(self.box)}
+        self.addCleanup(lambda: subprocess.run(["agent-browser", "close"], env=self.env, capture_output=True))
+
+    def form(self, rows, *a):
+        (self.box / "a.json").write_text(json.dumps(rows))
+        r = subprocess.run([ROOT / "bin/turbo-form", self.box / "a.json", *a], env=self.env, capture_output=True, text=True)
+        self.assertIn(r.returncode, (0, 3), r.stderr)
+        return r.stdout
+
+    def test_records_with_other_names_are_asked_about_once_and_sent_once(self):
         import tasks
-        with tempfile.TemporaryDirectory() as d:
-            box, port = Path(d).resolve(), 18473
-            work = box / "work"
-            work.mkdir()
-            tasks.build_forms("job", work, None, port)
-            (box / "c.json").write_text("{}")
-            env = {**os.environ, "AGENT_BROWSER_SESSION": "turbo-test", "AGENT_BROWSER_CONFIG": str(box / "c.json")}
-            site = subprocess.Popen([sys.executable, ROOT / "bench/site.py", str(port), box / "form.json", box / "db.json"])
-            self.addCleanup(lambda: (site.kill(), site.wait(), subprocess.run(["agent-browser", "close"], env=env, capture_output=True)))
-            time.sleep(1)
-            form = lambda *a: subprocess.run([ROOT / "bin/turbo-form", work / "a.json", "--url", f"http://127.0.0.1:{port}/", *a], env=env, capture_output=True, text=True)
-            rows = json.loads((work / "records.json").read_text())
-            save = lambda: (work / "a.json").write_text(json.dumps(rows))
-            save()
-            r = form("--submit")
-            self.assertEqual(r.returncode, 3)
-            self.assertIn("Enter exactly 10 digits", r.stdout)
-            for row in rows:
-                row["Phone number"] = "".join(c for c in row["Phone number"] if c.isdigit())
-            rows[0]["Country"] = "Atlantis"
-            save()
-            self.assertIn("has no option 'Atlantis'", form("--submit").stdout)
-            rows[0]["Country"] = tasks.form_records("job")[0]["country"]
-            save()
-            r = form()
-            self.assertEqual(r.stdout.count("READY, not submitted"), 2, r.stdout)
-            self.assertFalse((box / "db.json").exists())
-            self.assertEqual(form("--submit").stdout.count("SUBMITTED"), 2)
-            got = json.loads((box / "db.json").read_text())
-            self.assertEqual([{k: v for k, v in x.items() if k != "code"} for x in got], tasks.form_records("job"))
+        (self.box / "form.json").write_text(json.dumps(tasks.form_def("job")))
+        port = self.PORT
+        site = subprocess.Popen([sys.executable, ROOT / "bench/site.py", str(port), self.box / "form.json", self.box / "db.json"])
+        self.addCleanup(lambda: (site.kill(), site.wait()))
+        time.sleep(1)
+        want = tasks.form_records("job")
+        rows = [{"applicant": d["full_name"], "email": d["email"], "phone": f"({d['phone'][:3]}) {d['phone'][3:]}", "country": d["country"], "school": d["school"], "degree": d["degree"], "sponsor": d["sponsor"],
+                 "visa": d["visa"] or None, "motivation": d["why"], "start_month": d["start"], "wfh": bool(d["remote"]), "row_id": n} for n, d in enumerate(want, 1)]
+        out = self.form(rows, "--url", f"http://127.0.0.1:{port}/", "--submit")
+        self.assertIn("no answer for 'Full name'", out)
+        out = self.form(rows, "--submit", "--resume", "1", "--ignore", "row_id",
+                        "--map", '{"Full name": "applicant", "Why do you want this job?": "motivation", "I am open to remote work": "wfh"}')
+        for _ in range(2):                                      # doubtful matches are shown once per new question
+            if "SUBMITTED" in out.splitlines()[-1] or "[2/2] SUBMITTED" in out:
+                break
+            self.assertIn("Not sent yet", out)
+            out = self.form(rows, "--submit", "--resume", re.search(r"--resume (\d)", out)[1])
+        got = [{k: v for k, v in x.items() if k != "code"} for x in json.loads((self.box / "db.json").read_text())]
+        self.assertEqual(got, want)
+
+    def test_one_page_with_a_box_a_date_and_two_equal_questions(self):
+        (self.box / "p.html").write_text("""<title>t</title><main><form onsubmit="event.preventDefault();document.querySelector('main').innerHTML='Done '+JSON.stringify([...new FormData(this)])">
+            <label>Name<input name=n></label><label><input type=checkbox name=a> I have allergies</label><label>Visit<input type=date name=d></label><label>Card<input type=file name=f></label>
+            <fieldset><legend>Billing</legend><label>City<input name=x></label></fieldset><fieldset><legend>Shipping</legend><label>City<input name=y></label></fieldset><button>Submit</button></form></main>""")
+        url = (self.box / "p.html").as_uri()
+        full = {"Name": "Ada", "Visit": "Feb 1, 2027", "Billing city": "Rome", "Shipping city": "Oslo"}
+        out = self.form({**full, "I have allergies": True, "Totally unknown key": "xyz"}, "--url", url, "--submit")
+        self.assertIn("Not sent. No question used these answers: {'Totally unknown key': 'xyz'}", out)
+        out = self.form({**full, "I have allergies": True}, "--url", url, "--submit")
+        self.assertIn('Done [["n","Ada"],["a","on"],["d","2027-02-01"]', out)
+        self.assertIn('["x","Rome"],["y","Oslo"]', out)
+        self.assertIn("no answer for 'Card', left empty", out)
+        out = self.form(full, "--url", url, "--submit")
+        self.assertIn("no answer for 'I have allergies', left unticked", out)
 
 
 if __name__ == "__main__":

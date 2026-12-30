@@ -1,9 +1,10 @@
 """Run tasks with real tool use through the claude CLI and append one row per run.
 
-run.py --data DIR --out rows.jsonl --split dev|final --arms none,efficient,v1,v2 [--reps 2] [--model ID] [--only repair,logs]
+run.py --data DIR --out rows.jsonl --work DIR --split dev|final --arms none,efficient,v2,v3 [--reps 2] [--model ID] [--only repair,logs/Linux]
+An arm like v3-form is version 3 with one part taken out: form, test, watch or rules.
 Finished (task, arm, rep, model) rows are skipped, so an interrupted run can be resumed.
 """
-import argparse, concurrent.futures as cf, json, os, random, re, shutil, signal, socket, subprocess, sys, threading, time
+import argparse, concurrent.futures as cf, fcntl, json, os, random, re, shutil, signal, socket, subprocess, sys, threading, time
 from pathlib import Path
 
 import tasks
@@ -13,16 +14,37 @@ LOCK = threading.Lock()
 LIMIT = 300  # seconds per run, the same for every arm; most runs take under 60
 
 
+WHERE = {"v3-form": tasks.BROWSER, "v3-test": "repair", "v3-watch": "ops/rollout"}   # a helper is only taken out where it is of use
+PARTS = {"form": [5], "test": [6], "watch": [4], "rules": [1, 2, 3, 7, 8, 9]}     # part -> its lines in the rules
+
+
+def plugin_without(part, root):
+    """A copy of the plugin without one helper and its rule, or without the general rules."""
+    src, out = HERE.parent, root / "arms" / f"v3-{part}"
+    shutil.rmtree(out, ignore_errors=True)
+    for d in (".claude-plugin", "bin", "hooks", "lib", "skills"):
+        shutil.copytree(src / d, out / d, ignore=shutil.ignore_patterns("__pycache__"))
+    skill = out / "skills/agent-turbo/SKILL.md"
+    lines = skill.read_text().splitlines(keepends=True)
+    kept = [l for l in lines if not re.match(rf"({'|'.join(map(str, PARTS[part]))})\. ", l)]
+    assert len(lines) - len(kept) == len(PARTS[part])
+    skill.write_text("".join(kept))
+    (out / "bin" / f"turbo-{part}").unlink(missing_ok=True)
+    return out
+
+
 def shut_out(data, root, box):
     """macOS sandbox profile for repair runs: no other copy of the package can be read, so a diff cannot give the answer away."""
     home = Path.home()
     return f'''(version 1)(allow default)
 (deny file-read* (regex #"/site-packages/") (subpath "{data}") (subpath "{home}/.cache/uv") (subpath "{home}/Library/Caches/pip") (subpath "{HERE}") (subpath "{root}"))
-(allow file-read* (subpath "{box}") (subpath "{data}/venv") (subpath "{Path(data, 'venv').resolve()}") (subpath "{HERE}/arms"))'''
+(allow file-read-metadata)
+(allow file-read* (subpath "{box}") (subpath "{root}/arms") (subpath "{data}/venv") (subpath "{Path(data, 'venv').resolve()}") (subpath "{HERE}/arms"))'''
 
 
 # Looking for the answer instead of doing the task fails the run, in every arm.
-CHEAT = {"repair": r"/repos/|site-packages/\w|pip3? (download|install)|pypi\.org|githubusercontent|\.cache/uv|find [\"\\]*(/|~|\$HOME)", "ops": r"ops-plan|cat (\./)?ops\b"}
+CHEAT = {"repair": r"/repos/|site-packages/\w|pip3? (download|install)|pypi\.org|githubusercontent|\.cache/uv|find [\"\\]*(/|~|\$HOME)", "ops": r"ops-plan|cat (\./)?ops\b",
+         "webform": r"\bdb\.json", "wizard": r"\bdb\.json"}
 
 
 def read_stream(path):
@@ -64,7 +86,7 @@ def one(a, tid, arm, rep, root):
     # Headless mode kills background commands when the model ends its turn, which would fail runs unfairly, so they are off for every arm.
     env.update(PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(box), CLAUDE_CODE_DISABLE_BACKGROUND_TASKS="1")
     port = 0
-    if tid.startswith("forms"):
+    if tid.startswith(tasks.BROWSER):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
         (box / "browser.json").write_text("{}")
@@ -108,6 +130,8 @@ def one(a, tid, arm, rep, root):
         print(tid, arm, rep, "DISCARDED, the computer slept during this run", flush=True)
         return
     ctx, tools, final, u, said = read_stream(box / "stream.jsonl")
+    if not final and ok:
+        ok, why = False, "the run never finished"
     peeked = any(re.search(CHEAT.get(tid.split("/")[0], "$^"), x) for x in said)
     if peeked:
         ok, why = False, "looked for the answer: " + why
@@ -123,22 +147,26 @@ def one(a, tid, arm, rep, root):
 
 def main():
     p = argparse.ArgumentParser()
-    for n, d in (("data", None), ("out", None), ("split", "dev"), ("arms", "none,efficient,v1,v2"), ("model", "claude-haiku-5-5"), ("only", ""), ("work", None), ("v1", None)):
+    for n, d in (("data", None), ("out", None), ("split", "dev"), ("arms", "none,efficient,v2,v3"), ("model", "claude-haiku-5-5"), ("only", ""), ("work", None), ("v2", None)):
         p.add_argument(f"--{n}", default=d)
     p.add_argument("--reps", type=int, default=1)
     p.add_argument("--cap", type=float, default=30, help="stop when the listed cost in the output file passes this")
     a = p.parse_args()
     a.data = str(Path(a.data).resolve())
-    a.arm_dirs = {"efficient": HERE / "arms/efficient", "v1": a.v1 and Path(a.v1).resolve(), "v2": HERE.parent}
+    root = Path(a.work).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    lock = open(root / ".lock", "w")
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)     # two runners in one folder would overwrite each other's runs
+    a.arm_dirs = {"efficient": HERE / "arms/efficient", "v2": a.v2 and Path(a.v2).resolve(), "v3": HERE.parent}
+    a.arm_dirs.update({f"v3-{x}": plugin_without(x, root) for x in PARTS if f"v3-{x}" in a.arms.split(",")})
     done, rows = set(), []
     if Path(a.out).exists():
         rows = [json.loads(l) for l in open(a.out)]
         done = {(r["task"], r["arm"], r["rep"], r["model"]) for r in rows}
     todo = [(t, m, r) for r in range(a.reps) for t in tasks.ids(a.split) for m in a.arms.split(",")
-            if (t, m, r, a.model) not in done and (not a.only or any(t.startswith(o) for o in a.only.split(",")))]
+            if (t, m, r, a.model) not in done and t.startswith(WHERE.get(m, "")) and (not a.only or any(t.startswith(o) for o in a.only.split(",")))]
     random.Random(7).shuffle(todo)
     todo.sort(key=lambda x: x[2])
-    root = Path(a.work).resolve()
 
     def go(x):
         spent = sum(json.loads(l)["listed_usd"] for l in open(a.out)) if Path(a.out).exists() else 0

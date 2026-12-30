@@ -1,25 +1,55 @@
-"""pytest plugin behind turbo-test: records which project functions each test runs and ranks them by how closely they follow the failures.
+"""pytest plugin behind turbo-test: records which project lines each test runs and ranks them by how closely they follow the failures.
 
-Score (Ochiai, the usual choice in spectrum-based fault localization): failing tests that ran the function,
-divided by sqrt(all failing tests * all tests that ran the function).
+Score (Ochiai, the usual choice in spectrum-based fault localization): failing tests that ran the line,
+divided by sqrt(all failing tests * all tests that ran the line). A function has the score of its best line.
+Lines need Python 3.12 (sys.monitoring, which reports a line once per test and costs little). Older versions rank whole functions.
 """
 import ast, inspect, math, os, re, sys, textwrap
 import pytest
 
-RAN, FAILED, ERRORS, RAISED = {}, set(), {}, {}
-FUNCS, LINES, CHARS, SHOWN = 6, 40, 8000, 8
+RAN, FAILED, ERRORS, RAISED = {}, set(), {}, {}          # RAN: test -> {(code, line or None)}
+FUNCS, LINES, CHARS, SHOWN = 6, 44, 9000, 8
+MON = getattr(sys, "monitoring", None)
+NOW, MINE, ROOT = set(), {}, ["."]
+
+
+def on_line(code, line):
+    if code not in MINE:
+        MINE[code] = ours(code, ROOT[0])
+    if MINE[code]:
+        NOW.add((code, line))
+        NOW.add((code, None))
+    return MON.DISABLE                                    # once per test is enough
+
+
+def pytest_configure(config):
+    global MON
+    ROOT[0] = str(config.rootpath)
+    if MON:
+        try:
+            MON.use_tool_id(4, "turbo-test")
+            MON.register_callback(4, MON.events.LINE, on_line)
+        except ValueError:                                # another tool has the slot
+            MON = None
 
 
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
 def pytest_runtest_protocol(item):
-    codes = set()
+    NOW.clear()
     before = sys.getprofile()
-    sys.setprofile(lambda frame, event, arg: codes.add(frame.f_code) if event == "call" else None)
+    if MON:
+        MON.restart_events()
+        MON.set_events(4, MON.events.LINE)
+    else:
+        sys.setprofile(lambda frame, event, arg: NOW.add((frame.f_code, None)) if event == "call" and ours(frame.f_code, ROOT[0]) else None)
     try:
         yield
     finally:
-        sys.setprofile(before)
-        RAN[item.nodeid] = codes
+        if MON:
+            MON.set_events(4, 0)
+        else:
+            sys.setprofile(before)
+        RAN[item.nodeid] = set(NOW)
 
 
 def ours(code, root):
@@ -49,38 +79,49 @@ def pytest_runtest_logreport(report):
     ERRORS.setdefault((report.nodeid.split("[")[0], "\n".join(l[:200] for l in keep[-7:])), []).append(report.nodeid)
 
 
-def rank(root):
-    fails = {t: RAN.get(t, set()) for t in FAILED}
-    count, bad = {}, {}
-    for t, codes in RAN.items():
-        for c in codes:
-            count[c] = count.get(c, 0) + 1
-            if t in FAILED:
-                bad[c] = bad.get(c, 0) + 1
+def best(tests, count):
+    """Per function: its best score for these failing tests, and the lines that have it when they say more than the whole function."""
+    bad, out = {}, {}
+    for t in tests:
+        for x in RAN.get(t, ()):
+            bad[x] = bad.get(x, 0) + 1
+    score = {x: n / math.sqrt(len(tests) * count[x]) for x, n in bad.items()}
+    for (c, line), v in score.items():
+        old = out.get(c, (0, []))
+        out[c] = (v, [line]) if v > old[0] + 1e-9 else (old[0], old[1] + [line]) if v > old[0] - 1e-9 else old
+    return {c: (v, sorted(filter(None, ls)) if None not in ls else []) for c, (v, ls) in out.items()}
 
-    score = {c: n / math.sqrt(len(FAILED) * count[c]) for c, n in bad.items() if ours(c, root)}
-    order = sorted(score, key=lambda c: (-score[c], c.co_filename, c.co_firstlineno))
+
+def rank():
+    count = {}
+    for xs in RAN.values():
+        for x in xs:
+            count[x] = count.get(x, 0) + 1
+    whole = best(FAILED, count)
+    order = sorted(whole, key=lambda c: (-whole[c][0], c.co_filename, c.co_firstlineno))
+    focus = {c: set(ls) for c, (_, ls) in whole.items()}
     # First the functions that raised. Then, as two bugs often fail different tests, the best function for the tests still unexplained.
     where = {t: c for t, (c, _) in RAISED.items()}
-    raised = [where[t] for t in FAILED if where.get(t) in score]
+    raised = [where[t] for t in FAILED if where.get(t) in whole]
     picked = sorted(set(raised), key=lambda c: (-raised.count(c), order.index(c)))[:FUNCS // 2]
-    left = {t for t in fails if where.get(t) not in picked}
+    left = {t for t in FAILED if where.get(t) not in picked}
     while left and len(picked) < FUNCS:
-        local = {c: sum(c in fails[t] for t in left) / math.sqrt(len(left) * count[c]) for c in order if c not in picked}
-        best = max(local, key=local.get, default=None)
-        if not best or not local[best]:
+        local = {c: v for c, v in best(left, count).items() if c not in picked}
+        top = max(local, key=lambda c: (local[c][0], -order.index(c)), default=None)
+        if not top:
             break
-        picked.append(best)
-        left -= {t for t in left if best in fails[t]}
+        picked.append(top)
+        focus[top] |= set(local[top][1])
+        left -= {t for t in left if any((top, l) in RAN[t] for l in local[top][1] or [None])}
     out = []
     for c in picked + order:          # a nested function is already printed inside the one around it
         if c not in out and not any(o.co_filename == c.co_filename and o.co_firstlineno < c.co_firstlineno <= max(l for *_, l in o.co_lines() if l) for o in out):
             out.append(c)
-    return out[:FUNCS], score
+    return out[:FUNCS], {c: v for c, (v, _) in whole.items()}, focus
 
 
-def source(code, marks):
-    """Numbered lines of a function without its docstring, cut to a window around the line that raised."""
+def source(code, marks, focus):
+    """Numbered lines of a function without its docstring. A long one is cut to the parts around the lines that raised or follow the failures."""
     src, first = inspect.getsourcelines(code)
     skip = set()
     try:
@@ -89,14 +130,21 @@ def source(code, marks):
             skip = set(range(fn.body[0].lineno - 1, fn.body[0].end_lineno))
     except (SyntaxError, IndexError, TypeError):
         pass
-    rows = [("RAISED HERE " if first + i in marks else "") + f"{first + i:5} {l.rstrip()}" for i, l in enumerate(src) if i not in skip and l.strip()]
-    hit = next((k for k, r in enumerate(rows) if r.startswith("RAISED")), 0)
-    start = max(0, min(hit - LINES // 2, len(rows) - LINES))
-    out = rows[start:start + LINES]
-    if start:
-        out.insert(0, f"      ... {start} lines above")
-    if start + LINES < len(rows):
-        out.append(f"      ... {len(rows) - start - LINES} lines below")
+    rows = [(first + i, l.rstrip()) for i, l in enumerate(src) if i not in skip and l.strip()]
+    at = [k for k, (n, _) in enumerate(rows) if n in marks] + [k for k, (n, _) in enumerate(rows) if n in focus]
+    keep = set(range(len(rows))) if len(rows) <= LINES else set()
+    for reach in range(LINES):                             # grow around the marked lines, the most telling ones first
+        for k in at or [0]:
+            keep |= {x for x in (k - reach, k + reach // 2) if 0 <= x < len(rows) and len(keep) < LINES}
+    out, last = [], -1
+    for k in sorted(keep):
+        if k > last + 1:
+            out.append(f"      ... {k - last - 1} lines")
+        n, l = rows[k]
+        out.append(("RAISED HERE " if n in marks else "") + f"{n:5}{'*' if n in focus else ' '}{l}")
+        last = k
+    if last < len(rows) - 1:
+        out.append(f"      ... {len(rows) - last - 1} lines")
     return out, first
 
 
@@ -106,14 +154,15 @@ def pytest_terminal_summary(terminalreporter, config):
     w = terminalreporter.write_line
     root = str(config.rootpath)
     w("")
-    codes, score = rank(root)
+    codes, score, focus = rank()
     used = 0
     marks = {(c.co_filename, n) for c, n in RAISED.values()}
     if codes:
-        w("\nFunctions most linked to the failures (a ranking from which tests ran what, not a verdict; a check that raised can itself be the wrong line):")
+        w("\nFunctions most linked to the failures (a ranking from which tests ran what, not a verdict). * marks the lines that follow the failures most closely. "
+          "The wrong line is often one of them, the condition just above them, or a check that raised:")
     for c in codes:
         try:
-            rows, first = source(c, {n for f, n in marks if f == c.co_filename})
+            rows, first = source(c, {n for f, n in marks if f == c.co_filename}, focus[c])
         except (OSError, TypeError):
             continue
         body = "\n".join(rows)

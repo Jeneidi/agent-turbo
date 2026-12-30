@@ -1,62 +1,73 @@
-# Benchmark plan
+# Benchmark plan, version 3
 
-Written and committed before any run on the final tasks.
+Written and committed together with the plugin, before the final tasks existed.
 
 ## Question
 
-Does Agent Turbo 2 let Claude Code finish the same work for fewer tokens, without passing fewer tasks?
+Does Agent Turbo 3 let Claude Code finish the same work for fewer tokens, without passing fewer tasks?
 
-## Starting point
+## Why there is a new plan
 
-The version 1 README claimed 2.5 to 3 times more work per token from one session before and one session after. The original logs were looked for on 2026-12-29 and are gone: the oldest session log on the machine is from November 2026, the sessions were from July. That claim stays withdrawn. On the development tasks version 1 (four rules, no tools) saved nothing against no plugin: 361,693 against 322,508 tokens per passed task.
+Version 2 reported 56% fewer tokens. A review showed that this number leaned on the benchmark, so it is withdrawn:
+
+* The form data used the exact words of the form's labels. The form helper only worked with such data. All forms came from one generator.
+* The helper silently left out an answer that matched no question. It now stops and asks.
+* The hook that attached files skipped Read deny rules. A hook cannot see every permission rule, so it was removed. So were the output diffs, which saved 0.1% on past sessions.
+
+Reading the version 2 final runs to fix these points spent that final set. Its tasks are development tasks now. Version 3 needs new ones.
 
 ## Tasks
 
-Four families, each with a check that needs no judgement.
+Development: `SPLIT["dev"]` in `bench/tasks.py`. It holds the earlier final sets. Used freely for tuning.
 
-| Family | Work | Pass check |
+Final: made after this commit, by these rules, and the plugin is not touched again.
+
+| Family | New final tasks | Pass check |
 | --- | --- | --- |
-| repair | Two seeded one-operator bugs in a real open source Python package | The package's own full test suite, restored from the original |
-| logs | Four or five questions about a real public log (Loghub samples) | Exact computed answers |
-| forms | Submit a multi-page web form on localhost for two people, in a real browser | The server's records and the confirmation codes |
-| ops | Watch a simulated rollout and repair two crashes, or bring 18 configs in line with a policy | Final state and report |
+| webform (10) | Form pages and records by other people (FormFactory, arXiv 2506.01520), none opened during development. A seeded draw of 10 from the 13 usable pages (A11, B11, B12, B14, C11, C12, C13, D11, E13, F13, G12, H11, H12) | What the server received equals the published record, and the reference codes |
+| wizard (5) | Multi-page forms of five new kinds. A model that never hears of the plugin writes the forms | What the server received equals the record, and the codes |
+| logs (10) | Questions about ten public log or data files that no earlier task used | Exact computed answers |
+| repair (10) | Two seeded one-operator bugs in each of ten packages that no earlier task used | The package's own full test suite, restored from the original |
+| ops (10) | 5 rollouts with new kinds of faults, 5 config clean-ups with 5 different new policies | Final state and report |
 
-* Development: 15 tasks (`tasks.ids("dev")`). Used freely for tuning.
-* Final: 40 tasks, 10 per family (`tasks.ids("final")`). Other packages, other logs, other form types, other crash causes, other seeds. No model has been run on them. `bench/oracle.py` proved that each is solvable and that the untouched workspace fails.
+Form data comes as a CSV or JSON file with foreign column names, or as the letters that FormFactory publishes with its records. A model that saw only the list of questions, and no form, chose the column names. A seeded draw picks the shape for each page.
+
+`bench/oracle.py` must show that every final task is solvable and that an untouched workspace fails, before any model runs on it. A task that fails this is replaced by the same rule. No task is replaced after a model has run on it.
 
 ## Arms
 
-`none` (no plugin), `efficient` (one line at session start: be efficient, use few tokens and tool calls), `v1` (the plugin on main), `v2` (this branch). Same prompt, same tools, fresh folder, random order, 3 repeats, Claude Haiku 5.5, 300 seconds per run.
+* `none`: no plugin.
+* `efficient`: one line at session start: be efficient, use few tokens and tool calls. The best simple rival.
+* `v2`: the version that was withdrawn.
+* `v3`: this version.
 
-Equal rules for every arm:
+Same prompt, same tools, fresh folder, random order, 2 repeats, Claude Haiku 5.5, 300 seconds per run.
 
-* Background commands and web tools are off. Headless mode kills background commands when the model stops, which failed runs unfairly in development.
-* Repair runs cannot read another copy of the package (macOS sandbox). A run that looks for one, or that reads the rollout tool's own files, counts as failed. In development 4 runs, in 3 arms, had copied the answer from a clean copy before this rule.
-* A run during which the computer slept is dropped and repeated.
+Equal rules for every arm, as before: background commands and web tools are off; repair runs cannot read another copy of the package; a run that looks for the answer (another package copy, the server's records, the rollout tool's own files) counts as failed; a run without a final result event counts as failed; a run during which the computer slept is repeated.
 
 ## Measures
 
-Primary: tokens per passed task, `none` against `v2`. Tokens are everything the model was sent and wrote: input, cache writes, cache reads and output. The amount spent on failed runs counts too.
+Primary: tokens per passed task, `none` against `v3`. Tokens are everything the model was sent and wrote: input, cache writes, cache reads and output. Failed runs count towards the amount spent.
 
-Also reported: listed cost, requests, output tokens and seconds per passed task, pass rates, and `v2` against `v1` and `efficient`.
+Interval: 95% bootstrap over whole tasks with their repeats. A second interval resamples related groups, because the wizard, rollout and policy tasks share code.
 
-Interval: 95% bootstrap that resamples whole tasks with all their repeats.
+Win: both intervals stay above 20%, and `v3` passes at most 2 runs fewer than `none` out of 90.
 
-Win: the interval for the saving against `none` stays above 20%, and `v2` passes at least as many runs as `none`, or at most 2 of 120 fewer.
+Also reported, whatever they show: listed cost, requests, output tokens and seconds; the saving when every task counts the same; the saving without forms; pass counts per family; `v3` against `efficient` and `v2`.
 
-Second model, secondary: Claude Sonnet 5.6, `none` against `v2`, the same 40 tasks once each.
+## Which part does the work
 
-One look: if the plugin changes after the final run, that run is spent and new tasks are needed.
+The full plugin with one part taken out, 2 repeats, compared with the full plugin on the same tasks:
 
-Spend cap: $30 at list price for everything.
+* `v3-form`, `v3-test`, `v3-watch`: without that helper and its rule, on the form, repair and rollout tasks.
+* `v3-rules`: without the general rules, on all tasks.
 
-## After the final run (2026-12-29)
+No part is credited unless its interval stays above zero.
 
-The final run is reported as it came out. The plugin was not changed after it.
+## Second model
 
-Reading the failed runs showed two mistakes in the benchmark itself, which hit all arms:
+Claude Sonnet 5.6, `none` against `v3`, the final tasks once each. Secondary.
 
-* The random form records contain impossible dates (a return before the departure in both expense tasks, birth dates in the future in the clinic tasks). Some runs stopped before submitting and asked, which is sensible, but counts as failed. All 7 failed `v2` form runs are of this kind.
-* The Hadoop question about distinct `attempt_` ids has two fair readings, 14 or 15.
+## One look
 
-Follow-up, written before running it: 10 new form tasks (`tasks.ids("followup")`), the same five form types with new records and dates that make sense, `none` against `v2`, 3 repeats, same model and same frozen plugin. It answers one question: does `v2` pass forms as often as no plugin when the data is sound? It does not replace the headline number.
+If the plugin changes after a final run, that run is spent and new tasks are needed. Spend cap: $30 at list price for all of version 3.
