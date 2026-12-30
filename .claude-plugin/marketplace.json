@@ -1,14 +1,14 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "agent-turbo",
-  "description": "Agent Turbo helps Claude Code agents finish the same work for fewer tokens.",
+  "description": "A lean worker agent for Claude Code that finishes shell and file tasks for fewer tokens.",
   "owner": {
     "name": "Mohammad Jeneidi"
   },
   "plugins": [
     {
       "name": "agent-turbo",
-      "description": "Finish the same agent work for fewer tokens. A lean worker agent that leaves out the parts of each request that ordinary coding does not need, and one-call helpers for failing Python tests and web forms.",
+      "description": "A lean, shell-only worker agent for coding and data tasks. It saves tokens only when Claude Code is started with it: claude --agent agent-turbo:worker --settings '{\"includeGitInstructions\": false}'. Also one-call helpers for failing Python tests and web forms.",
       "source": "./"
     }
   ]

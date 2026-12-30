@@ -4,7 +4,9 @@ A Claude Code plugin with a lean worker agent, for coding and data tasks that ne
 
 Measured on 42 tasks with automatic pass checks, each run twice with each setup on Claude Haiku 5.5. 73/84 runs passed with it, 74/84 without. The 95% interval is 75% to 82% for tokens and 52% to 62% for cost.
 
-A user can also make Claude Code lean by hand. Against the usual way, a one paragraph prompt and four tools, Agent Turbo used **30% fewer tokens** (16% to 40%) at about the same cost (6% lower, -5% to 16%). On Claude Sonnet 5.6 that lead is not proven. If you also type [the two switches](#by-hand) that this project found, you get about the same saving without the plugin, except on web forms.
+**The strongest simple rival does as well.** The same short prompt with [two switches typed by hand](#by-hand), and no plugin, needed 59,125 tokens per finished task. Agent Turbo needed 63,410, which is no proven difference (-7%, range -27% to 9%). The saving comes from leaving out what Claude Code sends with every request. The plugin puts that into one command and adds a helper for web forms.
+
+Against one common way to do it by hand, a one paragraph prompt and four tools, Agent Turbo used 30% fewer tokens (16% to 40%) at about the same cost (6% lower, -5% to 16%). On Claude Sonnet 5.6 that lead is not proven.
 
 ## Install
 
@@ -13,13 +15,19 @@ A user can also make Claude Code lean by hand. Against the usual way, a one para
 /plugin install agent-turbo@agent-turbo
 ```
 
-Then start Claude Code with the lean worker:
+Then start Claude Code with the lean worker. **The saving comes only when the worker runs as the main agent, as here:**
 
 ```
 claude --agent agent-turbo:worker --settings '{"includeGitInstructions": false}'
 ```
 
-The worker has one tool, the shell. For web search, MCP servers or file edits that you approve one by one, start `claude` as usual. Claude can then still hand whole tasks to the worker. Put `"includeGitInstructions": false` into your `settings.json` to keep that part of the saving there too.
+The worker has one tool, the shell. For web search, MCP servers or file edits that you approve one by one, start `claude` as usual. Installing the plugin changes little there: on 22 development tasks Claude never handed work to the worker by itself, and no saving is proven (17%, range -11% to 40%, 19 of 22 passed with and without).
+
+To make the lean worker the default in one project, put this into its `.claude/settings.json` and start `claude` there:
+
+```json
+{"agent": "agent-turbo:worker", "includeGitInstructions": false}
+```
 
 It needs `python3`. `turbo-test` needs pytest, and `turbo-form` needs [agent-browser](https://github.com/vercel-labs/agent-browser).
 
@@ -40,14 +48,14 @@ What did not help on the development tasks: long working rules, a code search he
 ## What is in the plugin
 
 * [`worker`](agents/worker.md): the lean agent. Its prompt also keeps the safety rules that matter without the git instructions: no force push, no skipped hooks, no way around a denied command.
-* [`turbo-form`](bin/turbo-form): fills a web form from your JSON or CSV file, every page and every record. It asks about anything it cannot match and sends nothing doubtful.
+* [`turbo-form`](bin/turbo-form): fills a web form from your JSON or CSV file, every page and every record. It stops and asks when it cannot match a question, when two columns have the same name, and when the page does not show that a record was sent.
 * [`turbo-test`](bin/turbo-test): runs pytest and prints the source of the functions most linked to the failures. In this test it did not save tokens for certain: 4% (-16% to 19%) on bug repair, against the same setup without the plugin.
 
 ## Results
 
-Everything except web forms, per finished task. Failed runs count towards the amounts.
+Everything except web forms. Tokens and cost are per finished task, and failed runs count towards them. Requests and the start of a request are averages per run.
 
-| Setup | Passed | Tokens | Listed cost | Requests | Start of a request |
+| Setup | Passed | Tokens | Listed cost | Requests per run | Start of a request |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Plain Claude Code | 74/84 | 296,394 | $0.0097 | 7.3 | 27,120 |
 | Agent Turbo 4, the version before (once per task) | 36/42 | 94,680 | $0.0052 | 5.5 | 8,343 |
@@ -70,10 +78,13 @@ By kind of work:
 "By hand" is the one paragraph prompt with four tools. A range that includes zero means that the test does not show a difference.
 
 * If every task counts the same, however long it is: 82% (79% to 84%) fewer tokens than plain, 36% (28% to 42%) fewer than by hand.
-* On the web forms, `turbo-form` does the work: 49% (5% to 83%) fewer tokens and 37% (6% to 63%) lower cost than the same setup without the plugin. That is only 6 forms, run once each.
+* Time per finished task: 35 seconds with Agent Turbo, 44 with plain Claude Code (21% less, range 9% to 32%), and 30 by hand. So it was slower than the setup by hand (18% more time, range 2% to 36%).
+* On the web forms the saving against the same setup without the plugin is 49% (5% to 83%) for tokens and 37% (6% to 63%) for cost. That is only 6 forms, run once each, and the worker used `turbo-form` on 4 of them.
 * On Claude Sonnet 5.6, the 20 issues once each: 67% (56% to 75%) fewer tokens and 46% (37% to 56%) lower cost than plain, 18 of 20 passed against 17. Against the setup by hand there is no proven difference: 8% (-19% to 31%) fewer tokens, -5% (-19% to 7%) lower cost, and 19 of 20 passed by hand.
 
-The tasks, the measure and the win rule are in [PLAN.md](PLAN.md). The plugin was frozen first, and the final tasks were made after that. Every run is in [bench/results](bench/results).
+The tasks, the measure and the win rule are in [PLAN.md](PLAN.md). The plugin was frozen first (commit d64866a), and the final tasks were made after that (27a6baf). Every run is in [bench/results](bench/results).
+
+These are the numbers of version 5.0.0. Version 5.0.1 has the same worker, prompt and start command. The two helpers got more checks, and `turbo-form` no longer misses a button on the lower edge of the window. With the column names given it now sends all 18 development forms correctly, 16 before: `python3 bench/form_check.py`, which calls no model.
 
 ### The tasks
 
@@ -100,7 +111,8 @@ claude --tools Bash --settings '{"includeGitInstructions": false}' --system-prom
 * The size of the tool descriptions depends on the model and on the version of Claude Code (here 2.1.285).
 * I wrote the plugin, the data questions, the rollouts and the benchmark code. The issues and exercises are public and can be in the training data of the model, for every setup alike.
 * The check for peeking counted one correct rollout by Agent Turbo as failed, because it misread the command `ctl.py apply catalogue`. I left it as failed.
-* `turbo-form` stops instead of guessing. Custom date or tag widgets need agent-browser directly.
+* The worker does not always use `turbo-form`. On six development forms it did so once by itself, and on four of them when the task said "Use turbo-form for it". On the others it typed into the page, and one of those runs sent a wrong digit. So name the tool in your request.
+* `turbo-form` stops instead of guessing. It also stops when a page keeps the form open after saving. Custom date or tag widgets need agent-browser directly.
 
 ### Earlier claims
 
@@ -115,7 +127,7 @@ python3 bench/run.py --data data --split final --reps 2 --out rows.jsonl --work 
 python3 bench/analyze.py bench/results/final.jsonl
 ```
 
-This makes real model calls, about $2 at list price. It needs macOS or Linux, `claude`, `agent-browser`, `uv` and Python 3.12. On macOS a sandbox closes personal folders and other copies of the packages to runs with other people's code. On Linux use a container for them.
+The third step makes real model calls, about $2 at list price. It needs macOS or Linux, `claude`, `agent-browser`, `uv` and Python 3.12. On macOS a sandbox closes personal folders and other copies of the packages to runs with other people's code. On Linux use a container for them.
 
 Tests: `python3 -B -m unittest discover -s tests -v`. They call no model.
 
@@ -126,7 +138,7 @@ The scripts download everything. This repo holds only the questions of the gener
 * Issues: [SWE-rebench](https://huggingface.co/datasets/nebius/SWE-rebench) (Badertdinov et al., 2025), CC BY 4.0. Each project keeps its own licence.
 * Exercises: [Exercism](https://github.com/exercism/python), MIT, from the [Aider polyglot benchmark](https://github.com/Aider-AI/polyglot-benchmark).
 * Data files: [vega-datasets](https://github.com/vega/vega-datasets), BSD, with the sources it names.
-* Development also used [FormFactory](https://github.com/formfactory-ai/formfactory) (Li et al., arXiv 2506.01520, its repo names no licence), [Loghub](https://github.com/logpai/loghub) samples (Zhu et al., ISSRE 2023) and web server logs from [elastic/examples](https://github.com/elastic/examples), Apache 2.0.
+* Development also used [FormFactory](https://github.com/formfactory-ai/formfactory) (Li et al., arXiv 2506.01520, its repo names no licence), [Loghub](https://github.com/logpai/loghub) samples (Zhu et al., ISSRE 2023) and web server logs from [elastic/examples](https://github.com/elastic/examples), Apache 2.0. The questions of FormFactory were also taken out of this repo's history, so the commits after the first form pages were written again with new ids and their old dates.
 
 ## License
 

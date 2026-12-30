@@ -433,7 +433,9 @@ class Form:
                     return f"READY, not sent. The next button is {end[0]['text']!r}.{self.told(self.notes)}\n{self.shows(page)}"
             button = end[0] if final else nxt[-1]
             self.save()
-            ab("eval", "window.__turbo=[];window.alert=m=>{window.__turbo.push(String(m))};window.confirm=m=>{window.__turbo.push(String(m));return true};1")
+            # agent-browser does not scroll to a button whose edge is already in view, and then clicks below the window
+            ab("eval", "window.__turbo=[];window.alert=m=>{window.__turbo.push(String(m))};window.confirm=m=>{window.__turbo.push(String(m));return true};"
+               f"document.querySelector('[data-turbo-b=\"{button['i']}\"]').scrollIntoView({{block:'center',behavior:'instant'}});1")
             ab("click", f'[data-turbo-b="{button["i"]}"]')
             for _ in range(20):
                 after = scan()

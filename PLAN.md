@@ -78,3 +78,9 @@ Two checks on development tasks, written down before they run. They decide nothi
 
 * `installed`: the plugin is installed and Claude Code is started as usual, against `none`. The first 8 issues, 4 exercises, 4 repairs and 4 data files of `SPLIT["dev"]`, one run each. Does Claude hand work to the worker by itself, and is anything saved?
 * The first 6 multi-page forms of `SPLIT["dev"]` with 5.0.1, one run each. All must still pass.
+
+What came out, all rows in `bench/results/installed.jsonl` and `dev-forms.jsonl`:
+
+* It became 22 tasks, not 20, because the filter matches the start of a name and so took both versions of three packages. The worker was called 0 times in 22 runs. 19 of 22 passed both ways. Tokens 17% lower, range -11% to 40%: not proven.
+* 5 of the 6 forms passed. The failed one was typed by hand by the worker, with a wrong digit. The worker used `turbo-form` only once, so a second round added "Use turbo-form for it." to the task: 6 of 6 passed, 4 with the tool.
+* Because that left the tool nearly untested, `bench/form_check.py` runs it on all 18 development forms without a model. It found that a button on the lower edge of the window was not pressed, in version 5.0.0 too (16 of 18). 5.0.1 scrolls to the button first (18 of 18).

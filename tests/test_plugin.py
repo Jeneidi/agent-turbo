@@ -40,12 +40,14 @@ class ResultTests(unittest.TestCase):
             self.assertEqual({len(by[arm, t]) for t in ts for arm in ("none", "short", "strip", "v5")}, {runs})
         cost, show = an.MEASURES["listed cost"], lambda x: "{:.0%} ({:.0%} to {:.0%})".format(*x)
         head = readme[:readme.index("## Install")]
-        for base in ("none", "short"):
-            for f in (an.tokens, cost):
+        for base, fs in (("none", (an.tokens, cost)), ("short", (an.tokens, cost)), ("strip", (an.tokens,))):
+            for f in fs:
                 point, low, high = an.saving(by, base, "v5", main, f)
                 self.assertIn(f"{point:.0%}", head)
                 self.assertIn(f"{low:.0%} to {high:.0%}", head)
         for arm in ("none", "v4", "short", "strip", "v5"):
+            runs = [r for t in main for r in by[arm, t]]
+            self.assertIn(f"| {sum(r['requests'] for r in runs) / len(runs):.1f} | {sum(r['first_context'] for r in runs) / len(runs):,.0f} |", readme)
             self.assertIn(f"| {sum(r['ok'] for t in main for r in by[arm, t])}/{sum(len(by[arm, t]) for t in main)} |", readme)
             self.assertIn(f"{an.per_pass(by, arm, main, an.tokens):,.0f}", readme)
         for fam in sorted({t.split("/")[0] for t in everything}):
@@ -54,6 +56,9 @@ class ResultTests(unittest.TestCase):
         _, by = an.load(path.with_name("sonnet.jsonl"))
         issues = sorted({t for _, t in by})
         self.assertIn(show(an.saving(by, "none", "v5", issues, an.tokens)) + " fewer tokens", readme)
+        rows, by = an.load(path.with_name("installed.jsonl"))
+        self.assertEqual(sum(r["handed_over"] for r in rows), 0)
+        self.assertIn("({:.0%}, range {:.0%} to {:.0%}, ".format(*an.saving(by, "none", "installed", sorted({t for _, t in by}), an.tokens)), readme)
 
 
 class HelperTests(unittest.TestCase):
@@ -194,7 +199,7 @@ class FormBrowserTests(unittest.TestCase):
         self.addCleanup(d.cleanup)
         self.box = Path(d.name).resolve()
         (self.box / "c.json").write_text("{}")
-        self.env = {**os.environ, "AGENT_BROWSER_SESSION": f"turbo-test-{os.getpid()}", "AGENT_BROWSER_CONFIG": str(self.box / "c.json"), "TMPDIR": str(self.box)}
+        self.env = {**os.environ, "AGENT_BROWSER_SESSION": f"turbo-{self.box.name}", "AGENT_BROWSER_CONFIG": str(self.box / "c.json"), "TMPDIR": str(self.box)}
         self.addCleanup(lambda: subprocess.run(["agent-browser", "close"], env=self.env, capture_output=True))
 
     def form(self, rows, *a):
@@ -239,6 +244,11 @@ class FormBrowserTests(unittest.TestCase):
         self.assertIn("no answer for 'Card', left empty", out)
         out = self.form(full, "--url", url, "--submit")
         self.assertIn("no answer for 'I have allergies', left unticked", out)
+
+    def test_a_button_on_the_edge_of_the_window_is_pressed(self):
+        (self.box / "p.html").write_text("""<title>t</title><main><form onsubmit="event.preventDefault();document.querySelector('main').innerHTML='Saved'"><label>Name<input name=n></label>
+            <button style="position:absolute;top:calc(100vh - 1px)">Submit</button><p style="position:absolute;top:200vh">end</p></form></main>""")
+        self.assertIn("SUBMITTED. Result page: Saved", self.form({"Name": "Ada"}, "--url", (self.box / "p.html").as_uri(), "--submit"))
 
     def test_a_record_that_the_page_refuses_in_plain_words_is_not_reported_as_sent(self):
         """The page answers with ordinary text and the same form, without role=alert, and tries to colour the terminal."""

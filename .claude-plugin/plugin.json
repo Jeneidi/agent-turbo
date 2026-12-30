@@ -1,7 +1,7 @@
 {
   "name": "agent-turbo",
   "version": "5.0.1",
-  "description": "Finish the same agent work for fewer tokens. A lean worker agent that leaves out the parts of each request that ordinary coding does not need, and one-call helpers for failing Python tests and web forms.",
+  "description": "A lean, shell-only worker agent for coding and data tasks. It saves tokens only when Claude Code is started with it: claude --agent agent-turbo:worker --settings '{\"includeGitInstructions\": false}'. Also one-call helpers for failing Python tests and web forms.",
   "author": {
     "name": "Mohammad Jeneidi"
   }
