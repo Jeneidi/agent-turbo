@@ -36,7 +36,8 @@ class ResultTests(unittest.TestCase):
         everything = sorted({r["task"] for r in rows})
         main, forms = [t for t in everything if not t.startswith("wizard")], [t for t in everything if t.startswith("wizard")]
         self.assertEqual((len(main), len(forms)), (42, 6))
-        for ts, runs in ((main, 2), (forms, 1)):
+        by.update({k: v for k, v in an.load(path.with_name("forms.jsonl"))[1].items()})        # three runs per form instead of the first one
+        for ts, runs in ((main, 2), (forms, 3)):
             self.assertEqual({len(by[arm, t]) for t in ts for arm in ("none", "short", "strip", "v5")}, {runs})
         cost, show = an.MEASURES["listed cost"], lambda x: "{:.0%} ({:.0%} to {:.0%})".format(*x)
         head = readme[:readme.index("## Install")]
@@ -53,6 +54,7 @@ class ResultTests(unittest.TestCase):
         for fam in sorted({t.split("/")[0] for t in everything}):
             ts = [t for t in everything if t.startswith(fam + "/")]
             self.assertIn(f"| {show(an.saving(by, 'none', 'v5', ts, an.tokens))} | {show(an.saving(by, 'short', 'v5', ts, an.tokens))} | {show(an.saving(by, 'short', 'v5', ts, cost))} |", readme)
+        self.assertIn("without the plugin: {:.0%} ({:.0%} to {:.0%}) for tokens".format(*an.saving(by, "strip", "v5", forms, an.tokens)), readme)
         _, by = an.load(path.with_name("sonnet.jsonl"))
         issues = sorted({t for _, t in by})
         self.assertIn(show(an.saving(by, "none", "v5", issues, an.tokens)) + " fewer tokens", readme)
@@ -87,8 +89,53 @@ class SandboxTests(unittest.TestCase):
             box = Path(d).resolve() / "box"
             box.mkdir()
             out = issues.confined(["/bin/sh", "-c", "env; echo in > here; echo out > ../there"], box, 20)
+            net = issues.confined([os.path.realpath(sys.executable), "-c", "import socket\ns = socket.create_server(('127.0.0.1', 0)); socket.create_connection(s.getsockname(), 5); print('local')\nsocket.create_connection(('1.1.1.1', 443), 5); print('out')"], box, 20)
+            self.assertEqual((net.stdout, "Network is unreachable" in net.stderr), ("local\n", True), net.stderr)
             self.assertNotIn("s3cret", out.stdout)
             self.assertEqual((Path(box, "here").exists(), Path(d, "there").exists()), (True, False))
+
+    @unittest.skipUnless(shutil.which("sandbox-exec"), "needs macOS")
+    def test_the_judge_runs_files_by_the_model_in_the_sandbox(self):
+        import tasks
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory(dir=Path.home()) as mine:
+            w, out = Path(d).resolve() / "run/work", Path(d).resolve() / "outside"
+            Path(mine, "key").write_text("s3cret")
+            tasks.build("everyday/bisect", w, "")
+            good = (w / "slug.py").read_text().replace("if '--' in out:", "while '--' in out:")
+            (w / "culprit.txt").write_text((w.parent / "bad.txt").read_text())
+            (w / "slug.py").write_text(good)
+            self.assertEqual(tasks.check("everyday/bisect", w, "")[0], True)
+            for bad in (f"open({str(out)!r}, 'w')", f"open({str(Path(mine, 'key'))!r}).read()", "import socket; socket.create_connection(('1.1.1.1', 443), 5)"):
+                (w / "slug.py").write_text(bad + "\n" + good)
+                ok, why = tasks.check("everyday/bisect", w, "")
+                self.assertFalse(ok)
+                self.assertIn("not permitted", why)
+            self.assertFalse(out.exists())
+
+    def test_the_judge_does_not_write_through_a_link(self):
+        import everyday
+        with tempfile.TemporaryDirectory() as d:
+            w, keep = Path(d, "work"), Path(d, "mine.py")
+            w.mkdir(); keep.write_text("mine"); (w / "bill.py").symlink_to(keep); (w / "test").symlink_to(d)
+            for name in ("bill.py", "test/mine.py"):
+                with self.assertRaises(ValueError):
+                    everyday.put(w, {name: "x"})
+            self.assertEqual(keep.read_text(), "mine")
+
+    @unittest.skipUnless(shutil.which("sandbox-exec"), "needs macOS")
+    def test_a_run_with_a_browser_is_closed_too(self):
+        import run
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory(dir=Path.home()) as mine, patch.object(run, "CLAUDE", "/bin/sh"), patch.object(run, "BROWSER", "/bin/sh"):
+            d = Path(d).resolve()
+            box = d / "root/box"
+            (box / "work").mkdir(parents=True); (d / "s").mkdir(); (d / "data").mkdir(); Path(mine, "key").write_text("s3cret")
+            for sockets in ("", str(d / "s")):
+                p = ["/usr/bin/sandbox-exec", "-p", run.shut_out(str(d / "data"), d / "root", box, d / "venv", "", sockets)]
+                r = subprocess.run([*p, "/bin/sh", "-c", f"cat {mine}/key; echo x > {mine}/new; ln -s {mine}/key {box}/db.json; echo ok > {box}/work/a; open -g -a Calculator"], capture_output=True, text=True)
+                self.assertNotIn("s3cret", r.stdout)
+                self.assertEqual((Path(mine, "new").exists(), (box / "db.json").is_symlink(), (box / "work/a").exists()), (False, False, True))
+                self.assertNotEqual(r.returncode, 0)
 
     def test_published_paths_cannot_leave_the_folder(self):
         import issues
@@ -244,6 +291,21 @@ class FormRuleTests(unittest.TestCase):
             self.assertEqual((todo, files), ([], []))
             self.assertIn(say, wrong[0])
 
+    def test_a_secret_is_not_printed_when_only_the_key_says_so(self):
+        for field in ({"type": "checkbox"}, {"type": "date"}, {"type": "file"}, {"type": "select", "options": [("A", "a")]}, {"max": 3}, {"value": "old", "shown": "old"}):
+            form, *_, wrong = self.plan({"api_key": "TOPSECRET"}, {"label": "Token field", **field}, map={"Token field": "api_key"})
+            self.assertNotIn("TOPSECRET", str(wrong) + str(form.notes))
+        form, *_ = self.plan({"code": "TOPSECRET 12"}, {"label": "PIN"}, map={"PIN": "code"})        # here only the question says so
+        page = {"text": "", "fields": [{"ask": "PIN", "type": "text", "pick": False, "value": "TOPSECRET 12", "shown": "TOPSECRET 12", "checked": False}]}
+        self.assertNotIn("TOPSECRET", form.shows(page))
+        self.assertEqual(self.m.clean("You typed 'TOPSECRET 12'.", form.hide()), "You typed '(hidden)'.")
+
+    def test_buttons_that_delete_need_a_yes_from_the_user(self):
+        for text in ("Confirm deletion", "Delete account", "Cancel my booking", "Close account", "Remove"):
+            self.assertTrue(self.m.RISKY.search(text), text)
+        for text in ("Submit", "Send request", "Book the removal van", "Confirm", "Review and close"):
+            self.assertFalse(self.m.RISKY.search(text), text)
+
     def test_two_names_that_look_the_same_are_refused(self):
         """Both answers cannot be kept, and the program must not pick one without a word."""
         with tempfile.TemporaryDirectory() as d:
@@ -354,6 +416,12 @@ class FormBrowserTests(unittest.TestCase):
         self.assertIn("The page asks ['Delete the account?']", out)
         self.assertNotIn("SUBMITTED", out)
         self.assertIn("SUBMITTED. The page said: ['Delete the account?']. Result page: Gone", self.form({"Name": "Ada"}, "--submit", "--resume", "1", "--confirm"))
+
+    def test_a_button_that_deletes_is_not_pressed_by_submit_alone(self):
+        (self.box / "p.html").write_text("""<title>t</title><main><form onsubmit="event.preventDefault();document.querySelector('main').innerHTML='Gone'"><label>Name<input name=n></label><button>Confirm deletion</button></form></main>""")
+        out = self.form({"Name": "Ada"}, "--url", (self.box / "p.html").as_uri(), "--submit")
+        self.assertIn("Not pressed. The next button is 'Confirm deletion'", out)
+        self.assertIn("SUBMITTED. Result page: Gone", self.form({"Name": "Ada"}, "--submit", "--resume", "1", "--confirm"))
 
     def test_a_button_on_the_edge_of_the_window_is_pressed(self):
         (self.box / "p.html").write_text("""<title>t</title><main><form onsubmit="event.preventDefault();document.querySelector('main').innerHTML='Saved'"><label>Name<input name=n></label>

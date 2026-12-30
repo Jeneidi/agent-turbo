@@ -1,5 +1,5 @@
 """Benchmark tasks: build(id, workdir, data) makes a workspace and returns the prompt, check(...) decides pass or fail."""
-import ast, collections, csv, json, os, random, re, shutil, subprocess, sys
+import ast, collections, csv, json, os, random, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 import everyday, issues, webforms
@@ -132,9 +132,11 @@ def check_repair(name, w, data):
     for p in src.rglob("*"):   # restore every original test file before judging
         rel = p.relative_to(src)
         if p.is_file() and is_test(rel):
-            (w / rel).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(p, w / rel)
-    want, got = pytest(src, data), pytest(w, data)
+            to = issues.inside(w, str(rel))
+            to.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(p, to)
+    with tempfile.TemporaryDirectory() as d:      # a copy, because the judge may not write to the data
+        want, got = pytest(shutil.copytree(src, Path(d).resolve() / "a"), data), pytest(w, data)
     return want == got and want[0] == 0 and want[2] > 0, f"want {want} got {got}"
 
 
@@ -692,7 +694,7 @@ def build_exercise(name, w, data):
 def check_exercise(name, w, data):
     src = Path(data) / "polyglot/python/exercises/practice" / name
     test = name.replace("-", "_") + "_test.py"
-    shutil.copy(src / test, w / test)
+    shutil.copy(src / test, issues.inside(w, test))
     r = issues.confined([f"{data}/venv/bin/python", "-m", "pytest", "-q", "-p", "no:cacheprovider", test], w, 120)
     return r.returncode == 0, r.stdout[-200:]
 
@@ -763,5 +765,18 @@ def build(tid, w, data, port=0):
 
 
 def check(tid, w, data):
-    fam, name = tid.split("/")
-    return globals()[f"check_{fam}"](name, w, data)
+    """(passed, why). The judge runs and rewrites files that a model made, so all of it happens in the sandbox: no network, no variables of yours, writes only to this run."""
+    w, data = Path(w).resolve(), str(Path(data).resolve()) if data else ""
+    with tempfile.TemporaryDirectory() as d:
+        env = {"PATH": f"{Path(sys.executable).parent}:{os.environ['PATH']}", "HOME": d, "TMPDIR": d, "PYTHONDONTWRITEBYTECODE": "1", "LANG": "en_US.UTF-8"}
+        cmd = issues.jail(w.parent, d, read=[HERE, sys.prefix, sys.base_prefix, *filter(None, [data])]) + [sys.executable, str(HERE / "tasks.py"), tid, str(w), data]
+        r = subprocess.run(cmd, env=env, cwd=d, capture_output=True, text=True, timeout=2400)
+    if r.returncode:
+        raise ValueError(r.stderr[-400:])
+    return tuple(json.loads(r.stdout.splitlines()[-1]))
+
+
+if __name__ == "__main__":       # started by check(), in the sandbox
+    issues.CLOSED = True
+    fam, name = sys.argv[1].split("/")
+    print("\n" + json.dumps(globals()[f"check_{fam}"](name, Path(sys.argv[2]), sys.argv[3])))

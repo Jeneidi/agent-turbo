@@ -3,6 +3,8 @@ The prompts, files and checks are the reviewer's. Only the packaging is differen
 import csv, json, os, random, re, sqlite3, shutil, subprocess, sys
 from pathlib import Path
 
+import issues
+
 GIT = "git -c user.name=a -c user.email=a@example.com -c commit.gpgsign=false "
 
 
@@ -12,7 +14,7 @@ def sh(c, w, timeout=300, **k):
 
 def put(w, d):
     for k, v in d.items():
-        p = w / k
+        p = issues.inside(w, k)       # a model may have left a link here
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(v)
 

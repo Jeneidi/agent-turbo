@@ -84,3 +84,8 @@ What came out, all rows in `bench/results/installed.jsonl` and `dev-forms.jsonl`
 * It became 22 tasks, not 20, because the filter matches the start of a name and so took both versions of three packages. The worker was called 0 times in 22 runs. 19 of 22 passed both ways. Tokens 17% lower, range -11% to 40%: not proven.
 * 5 of the 6 forms passed. The failed one was typed by hand by the worker, with a wrong digit. The worker used `turbo-form` only once, so a second round added "Use turbo-form for it." to the task: 6 of 6 passed, 4 with the tool.
 * Because that left the tool nearly untested, `bench/form_check.py` runs it on all 18 development forms without a model. It found that a button on the lower edge of the window was not pressed, in version 5.0.0 too (16 of 18). 5.0.1 scrolls to the button first (18 of 18).
+
+A fourth review of the code, before 5.0.1 was published, led to these changes:
+
+* Two sentences of the worker's prompt changed for safety: run a project's tests only where the task has you run them, and send a form only when the task says so. The wording for forms was picked from three on six development forms, two runs each: 9 of 12 runs used `turbo-form`, against 6 with the old wording and 0 with the first try. The main numbers were not measured again with it.
+* The web forms were measured again on the six final forms with this prompt, three runs per form and setup, all in the closed sandbox (`bench/results/forms.jsonl`). It was written down here after the runs. The reason was that the saving of 49% against `strip`, from one run per form, did not repeat in a first look at six runs. Result: -2% (-16% to 11%). The old claim is withdrawn.

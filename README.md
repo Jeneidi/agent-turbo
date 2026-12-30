@@ -48,8 +48,8 @@ What did not help on the development tasks: long working rules, a code search he
 ## What is in the plugin
 
 * [`worker`](agents/worker.md): the lean agent. Its prompt also keeps the safety rules that matter without the git instructions: no force push, no skipped hooks, no way around a denied command.
-* [`turbo-form`](bin/turbo-form): fills a web form from your JSON or CSV file, every page and every record. It stops and asks when it cannot match a question, when two columns have the same name, and when the page does not show that a record was sent. It uploads files only from the folder of your data, or from the one you name with `--files`, and says no when a page asks "are you sure?", unless you add `--confirm`.
-* [`turbo-test`](bin/turbo-test): runs pytest and prints the source of the functions most linked to the failures. In this test it did not save tokens for certain: 4% (-16% to 19%) on bug repair, against the same setup without the plugin.
+* [`turbo-form`](bin/turbo-form): fills a web form from your JSON or CSV file, every page and every record. It stops and asks when it cannot match a question, when two columns have the same name, and when the page does not show that a record was sent. It uploads files only from the folder of your data, or from the one you name with `--files`, and without `--confirm` it says no when a page asks "are you sure?" and does not press a button that deletes or cancels something. It never prints passwords, keys and other answers whose name says that they are secret. The worker adds `--submit` only when the task says to send the form.
+* [`turbo-test`](bin/turbo-test): runs pytest and prints the source of the functions most linked to the failures. In this test it did not save tokens for certain: 4% (-16% to 19%) on bug repair, against the same setup without the plugin. Like pytest, it runs the project's own code with your rights, so use it only in a project whose tests you would run yourself.
 
 ## Results
 
@@ -73,18 +73,18 @@ By kind of work:
 | Data questions | 5 | Me, on public files | 10/10 | 10/10 | 10/10 | 84% (82% to 86%) | 48% (38% to 56%) | 15% (4% to 23%) |
 | Rollouts | 3 | Me | 6/6 | 6/6 | 5/6 | 78% (63% to 82%) | 25% (-24% to 47%) | -4% (-64% to 21%) |
 | **All of these** | 42 |  | 74/84 | 73/84 | 73/84 | 79% (75% to 82%) | 30% (16% to 40%) | 6% (-5% to 16%) |
-| Web forms, measured apart | 6 | A model | 6/6 | 6/6 | 6/6 | 87% (76% to 96%) | 64% (33% to 88%) | 45% (17% to 67%) |
+| Web forms, measured apart | 6 | A model | 18/18 | 18/18 | 18/18 | 72% (64% to 79%) | 26% (15% to 35%) | 8% (-1% to 15%) |
 
 "By hand" is the one paragraph prompt with four tools. A range that includes zero means that the test does not show a difference.
 
 * If every task counts the same, however long it is: 82% (79% to 84%) fewer tokens than plain, 36% (28% to 42%) fewer than by hand.
 * Time per finished task: 35 seconds with Agent Turbo, 44 with plain Claude Code (21% less, range 9% to 32%), and 30 by hand. So it was slower than the setup by hand (18% more time, range 2% to 36%).
-* On the web forms the saving against the same setup without the plugin is 49% (5% to 83%) for tokens and 37% (6% to 63%) for cost. That is only 6 forms, run once each, and the worker used `turbo-form` on 4 of them.
+* On the web forms there is no saving against the same setup without the plugin: -2% (-16% to 11%) for tokens, 18 of 18 passed with both. An earlier version of this page said 49%, from one run per form. I measured again with three runs per form ([forms.jsonl](bench/results/forms.jsonl)) and it did not repeat. The worker used `turbo-form` in only 2 of the 18 runs, because the task names `agent-browser` as the tool.
 * On Claude Sonnet 5.6, the 20 issues once each: 67% (56% to 75%) fewer tokens and 46% (37% to 56%) lower cost than plain, 18 of 20 passed against 17. Against the setup by hand there is no proven difference: 8% (-19% to 31%) fewer tokens, -5% (-19% to 7%) lower cost, and 19 of 20 passed by hand.
 
 The tasks, the measure and the win rule are in [PLAN.md](PLAN.md). The plugin was frozen first (commit d64866a), and the final tasks were made after that (27a6baf). Every run is in [bench/results](bench/results).
 
-These are the numbers of version 5.0.0. Version 5.0.1 has the same worker, prompt and start command. The two helpers got more checks, and `turbo-form` no longer misses a button on the lower edge of the window. With the column names given it now sends all 18 development forms correctly, 16 before: `python3 bench/form_check.py`, which calls no model.
+These are the numbers of version 5.0.0. Version 5.0.1 has the same worker and start command. In its prompt two sentences changed for safety: when to run a project's tests, and to send a form only when asked. The two helpers got more checks, and `turbo-form` no longer misses a button on the lower edge of the window. With the column names given it now sends all 18 development forms correctly, 16 before: `python3 bench/form_check.py`, which calls no model.
 
 ### The tasks
 
@@ -111,7 +111,7 @@ claude --tools Bash --settings '{"includeGitInstructions": false}' --system-prom
 * The size of the tool descriptions depends on the model and on the version of Claude Code (here 2.1.285).
 * I wrote the plugin, the data questions, the rollouts and the benchmark code. The issues and exercises are public and can be in the training data of the model, for every setup alike.
 * The check for peeking counted one correct rollout by Agent Turbo as failed, because it misread the command `ctl.py apply catalogue`. I left it as failed.
-* The worker does not always use `turbo-form`. On six development forms it did so once by itself, and on four of them when the task said "Use turbo-form for it". On the others it typed into the page, and one of those runs sent a wrong digit. So name the tool in your request.
+* The worker does not always use `turbo-form`. On six development forms it did so once by itself, and on four of them when the task said "Use turbo-form for it". On the others it typed into the page, and one of those runs sent a wrong digit. So name `turbo-form` in your request.
 * `turbo-form` stops instead of guessing. It also stops when a page keeps the form open after saving. Custom date or tag widgets need agent-browser directly.
 
 ### Earlier claims
@@ -129,13 +129,14 @@ python3 bench/analyze.py bench/results/final.jsonl
 
 The third step makes real model calls, about $2 at list price. It needs macOS or Linux, `claude`, `agent-browser`, `uv` and Python 3.12. It runs code by strangers and lets a model use the shell without asking, so:
 
-* On macOS a sandbox closes your home folder and other copies of the packages to every run without a browser. The tests of other people's projects also get no network. The runs with the model need the network and the Keychain, because Claude Code signs in with it.
-* The web form runs have no sandbox, because Chrome does not start in one. Their pages may run no script and send nothing elsewhere.
+* On macOS a sandbox closes your home folder and other copies of the packages to every run. Chrome runs inside it too. The runs with the model still need the network and the Keychain, because Claude Code signs in with it.
+* The checks run what a model or a stranger wrote, so they have a sandbox of their own: no network, no home folder, and writes only to the folder of that run. One development issue, `ably__ably-python-161`, needs the internet for its tests and cannot be graded this way.
+* The pages of the web forms may run no script and send nothing elsewhere.
 * An issue is used only if its text, patches and packages are the ones I tested, by fingerprint.
 * On Linux nothing starts until you set `AGENT_TURBO_IN_CONTAINER=1`. Do that only in a container without your files and keys.
 * Of your environment variables a run sees only `PATH`, `HOME` and seven others like `LANG`, never your keys.
 
-The published runs were made before these rules, with a sandbox that closed only the personal folders, on the repair, issue and exercise tasks. All final tasks still grade the same.
+The runs in `final.jsonl` were made before these rules, with a sandbox that closed only the personal folders, on the repair, issue and exercise tasks. The web form runs in `forms.jsonl` were made with all of them. All final tasks still grade the same.
 
 Tests: `python3 -B -m unittest discover -s tests -v`. They call no model.
 

@@ -81,6 +81,7 @@ def apply(patch, root):
 
 
 SANDBOX = "/usr/bin/sandbox-exec"
+CLOSED = False       # True in the process that judges a run: it is in a sandbox as a whole, and macOS does not start one inside another
 
 
 def need_a_sandbox():
@@ -100,20 +101,20 @@ def inside(root, name):
     return p
 
 
-def jail(box, *more):
-    """macOS sandbox: this code comes from strangers, so it gets no network and writes only to its own folder."""
-    if not need_a_sandbox():
+def jail(box, *more, read=()):
+    """macOS sandbox: this code comes from strangers or from a model, so it gets no network and writes only to its own folder."""
+    if CLOSED or not need_a_sandbox():
         return []
-    ok = " ".join(f'(subpath "{Path(p).resolve()}")' for p in (box, *more))
-    return [SANDBOX, "-p", f'(version 1)(allow default)(deny network*)(allow network* (local ip "localhost:*") (remote ip "localhost:*") (remote unix-socket))(deny file-write*)(allow file-write* {ok} (subpath "/dev"))'
-            f'(deny file-read-data (subpath "{Path.home()}"))(allow file-read-data {ok} (subpath "{Path.home()}/.local/share/uv/python") (regex #"/venv/(bin|lib|pyvenv)"))']
+    ok, see = (" ".join(f'(subpath "{Path(p).resolve()}")' for p in ps) for ps in ((box, *more), read))
+    return [SANDBOX, "-p", f'(version 1)(allow default)(deny lsopen)(deny appleevent-send)(deny job-creation)(deny network*)(allow network-bind network-inbound (local ip "localhost:*"))(allow network-outbound (remote ip "localhost:*") (remote unix-socket))(deny file-write*)(allow file-write* {ok} (subpath "/dev"))'
+            f'(deny file-read-data (subpath "{Path.home()}"))(allow file-read-data {ok} {see} (subpath "{Path.home()}/.local/share/uv/python") (regex #"/venv/(bin|lib|pyvenv)"))']
 
 
 def confined(cmd, root, seconds):
     """Run a command on code by strangers: in the sandbox, with none of the caller's variables."""
     with tempfile.TemporaryDirectory() as d:
-        env = {"PATH": os.environ["PATH"], "HOME": d, "TMPDIR": d, "PYTHONPATH": "src:.", "PYTHONDONTWRITEBYTECODE": "1", "LANG": "en_US.UTF-8"}
-        return subprocess.run(jail(root, d) + cmd, cwd=root, env=env, capture_output=True, text=True, timeout=seconds)
+        env = {"PATH": os.environ["PATH"], "HOME": d, "TMPDIR": d, "PYTHONPATH": f"src:.:{HERE}/offline", "PYTHONDONTWRITEBYTECODE": "1", "LANG": "en_US.UTF-8"}
+        return subprocess.run(jail(root, d, read=[HERE / "offline"]) + cmd, cwd=root, env=env, capture_output=True, text=True, timeout=seconds)
 
 
 def run_tests(iid, root, data):

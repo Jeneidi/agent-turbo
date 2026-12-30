@@ -5,7 +5,7 @@ Arms: none is Claude Code as it is. v5 is the plugin, started as the README says
 short has a one paragraph system prompt and four tools, strip has only the shell and no git instructions. installed has the plugin, but Claude Code is started as usual. v4 is the version before, from a checkout of commit e01470e.
 Finished (task, arm, rep, model) rows are skipped, so an interrupted run can be resumed.
 """
-import argparse, concurrent.futures as cf, fcntl, json, os, random, re, shutil, signal, socket, subprocess, sys, threading, time
+import argparse, concurrent.futures as cf, fcntl, json, os, random, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 import issues, tasks
@@ -23,18 +23,24 @@ CLAUDE, BROWSER = shutil.which("claude"), shutil.which("agent-browser")       # 
 LIMIT = 600  # seconds per run, the same for every arm; most runs take under 60
 
 
-def shut_out(data, root, box, venv, v4):
-    """macOS sandbox profile for every run without a browser: no other copy of the package can be read, so a diff cannot give the answer away.
-    The code comes from strangers, so the whole home folder is closed too, for reading and writing. Only the Keychain stays open: Claude Code signs in with it."""
+RUNNERS = ("stream.jsonl", "why.txt", "form.json", "db.json", "browser.json", "bad.txt")       # written by this program next to the work folder, so the model may not turn them into links
+
+
+def shut_out(data, root, box, venv, v4, sockets=""):
+    """macOS sandbox profile for every run: no other copy of the package can be read, so a diff cannot give the answer away.
+    Code, issues and pages come from strangers, so the whole home folder is closed too, for reading and writing. Only the Keychain stays open: Claude Code signs in with it.
+    A run with a browser has Chrome inside this sandbox as well, and may read only the browser's own program files."""
     home = Path.home()
-    return f'''(version 1)(allow default)
+    chrome = sockets and f' (subpath "{home}/.agent-browser/browsers") (subpath "{Path(os.path.realpath(BROWSER)).parent}")'
+    return f'''(version 1)(allow default)(deny lsopen)(deny appleevent-send)(deny job-creation)
 (deny file-write* (subpath "{home}") (subpath "{data}"))
 (deny file-read* (subpath "{home}"))
-(allow file-read* (literal "{os.path.realpath(CLAUDE)}") (subpath "{home}/Library/Keychains") (subpath "{home}/.local/share/uv/python") (subpath "{HERE.parent}"){v4 and f' (subpath "{v4}")'})
+(allow file-read* (literal "{os.path.realpath(CLAUDE)}") (subpath "{home}/Library/Keychains") (subpath "{home}/.local/share/uv/python") (subpath "{HERE.parent}"){v4 and f' (subpath "{v4}")'}{chrome})
 (deny file-read* (regex #"/site-packages/") (subpath "{data}") (subpath "{HERE}") (subpath "{root}"))
 (allow file-read-metadata)
 (allow file-read* (subpath "{box}") (subpath "{venv}") (subpath "{venv.resolve()}"))
-(allow file-write* (subpath "{box}"))'''
+(allow file-write* (subpath "{box}"){sockets and f' (subpath "{sockets}")'})
+(deny file-write* {" ".join(f'(literal "{box}/{n}")' for n in RUNNERS)})'''
 
 
 # Looking for the answer instead of doing the task fails the run, in every arm.
@@ -81,14 +87,18 @@ def one(a, tid, arm, rep, root):
     fam, name = tid.split("/")
     venv = Path(a.data) / "issues" / name / "venv" if fam == "issue" else Path(a.data) / "venv"
     env["PATH"] = f"{venv}/bin:{env['PATH']}"
+    if arm in ("v4", "v5", "installed"):                 # Claude Code does this through a file in your home folder, which is closed here
+        env["PATH"] += f":{a.v4 if arm == 'v4' else HERE.parent}/bin"
     # Headless mode kills background commands when the model ends its turn, which would fail runs unfairly, so they are off for every arm.
     env.update(PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(box), CLAUDE_CODE_DISABLE_BACKGROUND_TASKS="1")
-    port = 0
+    port, sockets = 0, ""
     if tid.startswith(tasks.BROWSER):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
         (box / "browser.json").write_text("{}")
-        env.update(AGENT_BROWSER_SESSION=f"turbo-{port}", AGENT_BROWSER_CONFIG=str(box / "browser.json"))
+        sockets = str(Path(tempfile.mkdtemp(prefix="turbo-", dir="/tmp")).resolve())       # a socket needs a short path
+        # Chrome cannot start its own sandbox inside this one. Without this one it keeps its own.
+        env.update(AGENT_BROWSER_SESSION=f"turbo-{port}", AGENT_BROWSER_CONFIG=str(box / "browser.json"), AGENT_BROWSER_SOCKET_DIR=sockets, **({"AGENT_BROWSER_ARGS": "--no-sandbox"} if issues.need_a_sandbox() else {}))
     if fam in ("repair", "issue"):
         env["PYTHONPATH"] = "src:."
     if fam == "issue":
@@ -99,12 +109,11 @@ def one(a, tid, arm, rep, root):
     cmd = [CLAUDE, "-p", prompt, "--model", a.model, "--setting-sources", "", "--strict-mcp-config", "--permission-mode", "bypassPermissions",
            "--disallowedTools", "WebFetch,WebSearch,Monitor", "--output-format", "stream-json", "--verbose", "--max-budget-usd", "2"]
     cmd += ["--plugin-dir", a.v4, *LEAN] if arm == "v4" else ARMS[arm]
-    if issues.need_a_sandbox() and not port:             # Chrome brings its own sandbox and does not start inside another one
-        cmd = [issues.SANDBOX, "-p", shut_out(a.data, root, box, venv, a.v4)] + cmd
+    closed = [issues.SANDBOX, "-p", shut_out(a.data, root, box, venv, a.v4, sockets)] if issues.need_a_sandbox() else []
     t, awake = time.time(), time.monotonic()
     with open(box / "stream.jsonl", "w") as out:
         try:
-            proc = subprocess.Popen(cmd, cwd=w, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+            proc = subprocess.Popen(closed + cmd, cwd=w, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
             proc.wait(LIMIT)
         except subprocess.TimeoutExpired:
             pass
@@ -124,7 +133,8 @@ def one(a, tid, arm, rep, root):
         ok, why = False, repr(e)
     if site:
         site.kill()
-        subprocess.run([BROWSER, "close"], env=env, capture_output=True)
+        subprocess.run(closed + [BROWSER, "close"], env=env, capture_output=True)
+        shutil.rmtree(sockets, ignore_errors=True)
     if slept:                                            # not a fair run for any arm: drop it, a resume repeats it
         print(tid, arm, rep, "DISCARDED, the computer slept during this run", flush=True)
         return

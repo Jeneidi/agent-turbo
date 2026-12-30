@@ -13,7 +13,8 @@ DATA      a JSON object, a list of objects, or a CSV file. "-" reads JSON from s
 --resume  continue with record N on the page that is open now. Earlier records are left alone.
 --start   open the form again for record N. Earlier records are left alone.
 --button  the text of the final button, when it cannot be told from the page.
---confirm answer yes when the page asks "are you sure?" in a dialog. Without it the answer is no, and the question is shown.
+--confirm the user wants something deleted, removed or cancelled: press such a button, and answer yes when the page asks
+          "are you sure?" in a dialog. Without it such a button is not pressed, the answer is no, and the question is shown.
 --files   the folder that files to upload may come from. Without it: the folder of DATA, or the current one for stdin.
           Hidden files and folders are never uploaded. Give another folder only if the user named the file, not because
           the data asks for it.
@@ -59,6 +60,7 @@ else Object.getOwnPropertyDescriptor(e.tagName=='TEXTAREA'?HTMLTextAreaElement.p
 e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));e.dispatchEvent(new FocusEvent('blur'));e.dispatchEvent(new FocusEvent('focusout',{bubbles:true}))}return 1})"""
 GO = re.compile(r"^(start|begin|next|continue|save (and|&) continue|proceed|review)\b", re.I)
 END = re.compile(r"^(submit|send|finish|confirm|complete|apply|register|book|place|sign up|enroll|request)\b", re.I)
+RISKY = re.compile(r"\b(delet|remove\b|eras|wip(e|ing)\b|destroy|cancel|clos(e|ing)\b.*\baccount|deactivat|unsubscrib|revok|terminat|withdraw)", re.I)
 SMALL = {"the", "a", "an", "of", "your", "you", "to", "do", "is", "are", "have", "in", "for", "and", "or", "i", "my", "any", "at", "on", "this", "that", "will", "be", "we", "if", "please", "enter"}
 SAME = {"dob": "date birth", "tel": "phone", "telephone": "phone", "mobile": "phone", "mail": "email", "postcode": "zip", "postal": "zip", "qty": "quantity", "num": "number", "no": "number",
         "nr": "number", "addr": "address", "org": "organization", "desc": "description", "fname": "first name", "mname": "middle name", "lname": "last name", "surname": "last name", "dt": "date", "nm": "name"}
@@ -76,8 +78,11 @@ def private(name):
     return bool(re.search(r"\b(pass(word|code|phrase|wd)|pwd|pin|secret|token|(api|private|access) ?key|ssn|social security|credit card|card (number|no)|cvv|cvc)\b", norm(name)))
 
 
-def clean(s):
-    """Text from pages and files without control characters, which could steer the terminal."""
+def clean(s, hide=()):
+    """Text from pages and files without control characters, which could steer the terminal, and without the values to hide."""
+    s = str(s)
+    for v in sorted({y for x in hide for y in (str(x), repr(str(x))[1:-1], json.dumps(str(x))[1:-1], re.sub(r"\D", "", str(x)) if len(re.sub(r"\D", "", str(x))) > 3 else "") if y.strip()}, key=len, reverse=True):
+        s = re.sub(rf"(?<!\w){re.escape(v)}(?!\w)", "(hidden)", s)
     return "".join(c if c.isprintable() or c in "\n\t" else ascii(c)[1:-1] for c in str(s))
 
 
@@ -210,7 +215,7 @@ class Form:
     """One record on its way through the form. What was learned about the form is kept in a private file for a day, without the answers."""
 
     def __init__(self, a):
-        self.a, self.submit = a, a.submit
+        self.a, self.submit, self.secret, self.all = a, a.submit, set(), []
         self.files = Path(a.files or ("." if a.data == "-" else Path(a.data).parent)).resolve()
         d = Path(tempfile.gettempdir()) / f"agent-turbo-{os.getuid() if hasattr(os, 'getuid') else 'u'}"
         d.mkdir(mode=0o700, exist_ok=True)
@@ -226,6 +231,7 @@ class Form:
 
     def start(self, raw, resume, all):
         self.raw, self.notes, self.all = raw, {}, all
+        self.secret = {norm(k) for r in all for k in r if private(k)}       # keys whose values are never printed
         self.keys = {norm(k): k for k in raw}
         if not resume:
             self.known["used"] = {}
@@ -282,6 +288,13 @@ class Form:
             return None
         return k + "?"
 
+    def hidden(self, ask, kind=""):
+        """Must the answer to this question stay out of the output? Either name can say so: the question's or the key's."""
+        return kind == "password" or private(ask) or any(ask in asks for k, asks in self.used.items() if k in self.secret)
+
+    def hide(self):
+        return [x for k in self.secret for v in self.values(k) for x in (v if isinstance(v, list) else [v]) if norm(x) not in YES | NO]
+
     def values(self, k):
         return [v for r in self.all for n, v in r.items() if norm(n) == k and not empty(v)]
 
@@ -318,10 +331,10 @@ class Form:
                     rest = [n for q, n in self.keys.items() if q not in self.used and q not in self.known["ignore"] and yes_no(self.raw[n])]
                 filled = any(x["checked"] for x in peers) or not peers and kind != "checkbox" and f["value"]
                 if filled and rest:
-                    wrong.append(f"no answer for {ask!r}{can}, the page says {([x['label'] for x in peers if x['checked']] or f['shown'])!r}, null keeps that")
+                    wrong.append(f"no answer for {ask!r}{can}, the page says {'(hidden)' if self.hidden(ask, kind) else [x['label'] for x in peers if x['checked']] or f['shown']!r}, null keeps that")
                 elif filled:
                     now = [x["label"] for x in peers if x["checked"]] or f["shown"]
-                    self.note(["kept", ask], f"no answer for {ask!r}, the page already says {now!r}")
+                    self.note(["kept", ask], f"no answer for {ask!r}, the page already says {'(hidden)' if self.hidden(ask, kind) else repr(now)}")
                 elif f["required"] or any(x["required"] for x in peers):
                     wrong.append(f"no answer for {ask!r}{can}")
                 elif not rest or kind == "file":
@@ -331,9 +344,11 @@ class Form:
                 continue
             guess, k = k.endswith("?"), k.rstrip("?")
             v = self.raw[self.keys[k]]
-            if guess:
-                self.note(["name", k, ask], f"{self.keys[k]!r} was taken for {ask!r}: {'(hidden)' if kind == 'password' or private(ask) or private(self.keys[k]) else repr(v)}")
             self.used[k] = sorted({*self.used.get(k, []), ask})
+            if self.hidden(ask, kind):
+                self.secret.add(k)
+            if guess:
+                self.note(["name", k, ask], f"{self.keys[k]!r} was taken for {ask!r}: {'(hidden)' if k in self.secret else repr(v)}")
             try:
                 if f["pick"] and kind == "checkbox":
                     want = [] if empty(v) else v if isinstance(v, list) else [v] if option(v, names) else re.split(r"\s*[,;]\s*", str(v))
@@ -375,8 +390,8 @@ class Form:
                         raise ValueError(f"{ask!r} takes {f['max']} characters, the answer has {len(v)}")
                     if f["value"].replace("\r\n", "\n") != v:
                         todo.append([f["i"], "fill", v])
-            except ValueError as e:
-                wrong.append(str(e))
+            except ValueError as e:                         # the message can hold the answer
+                wrong.append(f"the answer {self.keys[k]!r} (hidden) does not fit {ask!r}{can}" if k in self.secret else str(e))
         return todo, files, wrong
 
     def choose(self, ask, v, names):
@@ -384,7 +399,7 @@ class Form:
         if not hit:
             raise ValueError(f"{ask!r} has no option {v!r}, it has {[t for t, x in names if x != '']}")
         if not hit[1]:
-            self.note(["option", ask, norm(v)], f"{v!r} was taken for the option {names[hit[0]][0]!r} of {ask!r}")
+            self.note(["option", ask, norm(v)], f"the answer (hidden) is not in the words of an option of {ask!r}" if self.hidden(ask) else f"{v!r} was taken for the option {names[hit[0]][0]!r} of {ask!r}")
         return hit[0]
 
     def fill(self, page):
@@ -409,7 +424,7 @@ class Form:
             page = scan()
         else:
             f = {f["i"]: f for f in page["fields"]}
-            wrong += [f"{f[i]['ask']!r} does not keep the value" + ("" if f[i]["type"] == "password" or private(f[i]["ask"]) else f" {v!r}, it shows {f[i]['value']!r}") for i, op, v in todo if i in f]
+            wrong += [f"{f[i]['ask']!r} does not keep the value" + ("" if self.hidden(f[i]["ask"], f[i]["type"]) else f" {v!r}, it shows {f[i]['value']!r}") for i, op, v in todo if i in f]
         told = " ".join(wrong)
         wrong += [f"{f['ask']!r} is not accepted by the browser: {f['bad']}" for f in page["fields"] if f["bad"] and repr(f["ask"]) not in told]
         if wrong:
@@ -446,6 +461,8 @@ class Form:
                     return f"READY, not sent. The next button is {end[0]['text']!r}.{self.told(self.notes)}\n{self.shows(page)}"
             button = end[0] if final else nxt[-1]
             self.save()
+            if RISKY.search(button["text"]) and not self.a.confirm:
+                raise Stop(f"Not pressed. The next button is {button['text']!r}, which may delete or cancel something. Add --confirm only if the user wants this.")
             # agent-browser does not scroll to a button whose edge is already in view, and then clicks below the window
             ab("eval", "window.__turbo=[];window.alert=m=>{window.__turbo.push(String(m))};window.__asked=[];"
                f"window.confirm=m=>{{window.__turbo.push(String(m));window.__asked.push(String(m));return {str(self.a.confirm).lower()}}};"
@@ -504,9 +521,9 @@ class Form:
         rows = {}
         for f in page["fields"]:
             if f["pick"]:
-                rows.setdefault(f["ask"], []).extend([f["label"]] if f["checked"] else [])
+                rows.setdefault(f["ask"], []).extend(["(hidden)" if self.hidden(f["ask"]) else f["label"]] if f["checked"] else [])
             else:
-                rows[f["ask"]] = f["checked"] if f["type"] == "checkbox" else "(hidden)" if f["value"] and (f["type"] == "password" or private(f["ask"])) else f["shown"][:80]
+                rows[f["ask"]] = f["checked"] if f["type"] == "checkbox" else "(hidden)" if f["value"] and self.hidden(f["ask"], f["type"]) else f["shown"][:80]
         return "The page holds: " + json.dumps(rows, ensure_ascii=False)
 
 
@@ -571,10 +588,10 @@ def main():
         try:
             if i != a.resume:
                 ab("open", url)
-            print(clean(f"[{i}/{len(many)}] {form.run(many[i - 1], i == a.resume, many)}"), flush=True)
+            print(clean(f"[{i}/{len(many)}] {form.run(many[i - 1], i == a.resume, many)}", form.hide()), flush=True)
         except Stop as e:
             form.save()
-            print(clean(f"[{i}/{len(many)}] STOPPED. {e}"))
+            print(clean(f"[{i}/{len(many)}] STOPPED. {e}", form.hide()))
             print(f"Then run the same command with --resume {i}: it goes on from this page" + (f", and records 1 to {i - 1} are not touched again." if i > 1 else "."))
             sys.exit(3)
 
