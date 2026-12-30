@@ -30,7 +30,7 @@ def per_pass(by, arm, tasks, f):
 def unit(t):
     """What a task is an independent sample of: a form page, a package, a data file, or one of the templates that make the ops tasks."""
     fam, name = t.split("/")
-    return fam + "/" + (name.rstrip("0123456789") if fam in ("ops", "repair", "wizard") else name)
+    return fam + "/" + (name.rstrip("0123456789") if fam in ("ops", "deploy", "repair", "wizard") else name)
 
 
 def even(by, base, new, tasks, f, n=10000):

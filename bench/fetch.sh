@@ -8,7 +8,7 @@ rev=dd61d0952749ee7963bde24220d1be5ede023033
 for s in Android Apache BGL HDFS HPC Hadoop HealthApp Linux Mac OpenSSH OpenStack Proxifier Spark Thunderbird Windows Zookeeper; do
   curl -sfL --retry 6 --retry-all-errors "https://raw.githubusercontent.com/logpai/loghub/$rev/$s/${s}_2k.log" -o "$out/loghub/$s.log"
 done
-for f in movies.json birdstrikes.csv disasters.csv airports.csv github.csv; do
+for f in movies.json birdstrikes.csv disasters.csv airports.csv github.csv seattle-weather.csv us-employment.csv stocks.csv cars.json gapminder.json flights-airport.csv; do
   curl -sfL --retry 6 --retry-all-errors "https://raw.githubusercontent.com/vega/vega-datasets/d6a5c4ab725e0985001731c47080aab0679c077c/data/$f" -o "$out/open/$f"
 done
 for f in apache_logs nginx_logs; do
@@ -39,6 +39,12 @@ tinydb msiemens/tinydb v4.8.0
 itsdangerous pallets/itsdangerous 2.2.0
 pathspec cpburnz/python-pathspec v0.12.1
 webcolors ubernostrum/webcolors 24.6.0
+uritemplate python-hyper/uritemplate 4.1.1
+simpleeval danthedeckie/simpleeval 0.9.13
+voluptuous alecthomas/voluptuous 0.15.2
+deepmerge toumorokoshi/deepmerge v1.1.1
+ordered-set rspeer/ordered-set release/4.1.0
+mergedeep clarketm/mergedeep v1.3.4
 LIST
 # these tests need a file that the repo does not have, or hypothesis, which would install a copy of sortedcontainers
 rm -rf "${out:?}/repos/toolz/bench" "${out:?}/repos/jmespath/extra" "${out:?}/repos/pyrsistent/tests/hypothesis_vector_test.py"
@@ -49,6 +55,13 @@ if [ ! -d "$out/formfactory" ]; then
   git -C "$out/formfactory" -c advice.detachedHead=false checkout -q b7ef0d669d77d2afd41ff4d51ab31becbdeff30b
   rm -rf "${out:?}/formfactory/.git"
 fi
+# Exercism tasks as collected by Aider (MIT)
+if [ ! -d "$out/polyglot" ]; then
+  git clone -q --filter=blob:none --no-checkout https://github.com/Aider-AI/polyglot-benchmark "$out/polyglot"
+  git -C "$out/polyglot" sparse-checkout set --no-cone /python/
+  git -C "$out/polyglot" -c advice.detachedHead=false checkout -q 7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f
+  rm -rf "${out:?}/polyglot/.git"
+fi
 # The published runs used Python 3.12. No other package copies in this environment: a copy of a benchmark package would hand over the answer.
 if command -v uv >/dev/null; then
   uv venv -q --clear --python 3.12 "$out/venv"
@@ -57,3 +70,5 @@ else
   python3.12 -m venv --clear "$out/venv"
   "$out/venv/bin/python" -m pip install -q --no-deps -r "$here/requirements.txt"
 fi
+# Real GitHub issues from SWE-rebench (CC BY 4.0), each with its own environment. Needs uv.
+python3 "$here/issues.py" "$out"

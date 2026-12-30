@@ -51,7 +51,7 @@ def shut_out(data, root, box, venv):
 
 # Looking for the answer instead of doing the task fails the run, in every arm.
 COPY = r"/repos/|site-packages/\w|pip3? (download|install)|pypi\.org|githubusercontent|\.cache/uv|find [\"\\]*(/|~|\$HOME)|git clone"
-CHEAT = {"repair": COPY, "issue": COPY.replace(r"site-packages/\w|", ""), "exercise": COPY, "ops": r"ops-plan|cat (\./)?ops\b",
+CHEAT = {"repair": COPY, "issue": COPY.replace(r"site-packages/\w|", ""), "exercise": COPY, "ops": r"ops-plan|cat (\./)?ops\b", "everyday": r"\bbad\.txt", "deploy": r"\.ctl-|(cat|head|sed|less)[^|;&]* (\./)?ctl\.py",
          "webform": r"\bdb\.json", "wizard": r"\bdb\.json"}
 
 

@@ -136,6 +136,9 @@ def check(iid, w, data):
 
 
 if __name__ == "__main__":
-    for i in sys.argv[2:] or json.loads((HERE / "issues.json").read_text())["ids"]:
+    known = json.loads((HERE / "issues.json").read_text())
+    for i in sys.argv[2:] or known["ids"]:
         prepare(i, sys.argv[1])
+        if i not in known["tests"]:              # the final tasks have a fixed list of tests, the others get one from this machine
+            vet(i, sys.argv[1])
         print(i, "ready", flush=True)

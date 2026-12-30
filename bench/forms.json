@@ -949,5 +949,1247 @@
     ]
    }
   ]
+ },
+ {
+  "key": "lostitem",
+  "title": "Lost Item Report: Regional Rail and Bus",
+  "pages": [
+   {
+    "title": "About you",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "Your name (first and last)",
+      "type": "text",
+      "samples": [
+       "Marcus Delaney",
+       "Priya Raman",
+       "Elena Vasquez",
+       "Tobias Greene"
+      ]
+     },
+     {
+      "name": "email",
+      "label": "Email address for match notifications",
+      "type": "text",
+      "samples": [
+       "marcus.delaney@example.com",
+       "priya.raman@example.com",
+       "evasquez@example.com",
+       "tgreene88@example.com"
+      ]
+     },
+     {
+      "name": "phone",
+      "label": "Daytime phone number (10 digits, numbers only)",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "2065550143",
+       "3125550178",
+       "6175550112",
+       "5035550196"
+      ]
+     },
+     {
+      "name": "contact_pref",
+      "label": "How should we contact you if we find it?",
+      "type": "radio",
+      "options": [
+       "Email",
+       "Phone call",
+       "Text message"
+      ]
+     },
+     {
+      "name": "zip",
+      "label": "Home ZIP code",
+      "type": "text",
+      "digits": 5,
+      "samples": [
+       "98104",
+       "60614",
+       "02139",
+       "97209"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Your trip",
+    "fields": [
+     {
+      "name": "travel_date",
+      "label": "Date of travel (MM/DD/YYYY)",
+      "type": "text",
+      "samples": [
+       "12/02/2026",
+       "11/27/2026",
+       "12/18/2026",
+       "12/29/2026"
+      ]
+     },
+     {
+      "name": "service",
+      "label": "Which service were you using?",
+      "type": "radio",
+      "options": [
+       "Train",
+       "Bus",
+       "I left it at a station"
+      ]
+     },
+     {
+      "name": "route",
+      "label": "Bus route number or name",
+      "type": "text",
+      "when": [
+       "service",
+       "Bus"
+      ],
+      "samples": [
+       "Route 40",
+       "Route 7 Eastbound",
+       "Airport Express",
+       "Route 112"
+      ]
+     },
+     {
+      "name": "boarded",
+      "label": "Where did you get on?",
+      "type": "text",
+      "samples": [
+       "Central Station",
+       "Maple Ave & 5th St",
+       "Northgate Park and Ride",
+       "Harbor Point"
+      ]
+     },
+     {
+      "name": "exited",
+      "label": "Where did you get off?",
+      "type": "text",
+      "samples": [
+       "Union Square",
+       "Riverside Terminal",
+       "University District",
+       "Elm Street"
+      ]
+     },
+     {
+      "name": "time",
+      "label": "Approximate boarding time",
+      "type": "select",
+      "options": [
+       "Before 6 a.m.",
+       "6 to 9 a.m.",
+       "9 a.m. to noon",
+       "Noon to 3 p.m.",
+       "3 to 7 p.m.",
+       "After 7 p.m."
+      ]
+     }
+    ]
+   },
+   {
+    "title": "The item",
+    "fields": [
+     {
+      "name": "category",
+      "label": "Item category",
+      "type": "select",
+      "options": [
+       "Bag or backpack",
+       "Phone or electronics",
+       "Wallet or purse",
+       "Keys",
+       "Clothing",
+       "Eyeglasses",
+       "Other"
+      ]
+     },
+     {
+      "name": "color",
+      "label": "Main color",
+      "type": "text",
+      "samples": [
+       "Black",
+       "Navy blue",
+       "Olive green",
+       "Red with white trim"
+      ]
+     },
+     {
+      "name": "brand",
+      "label": "Brand or make, if known",
+      "type": "text",
+      "samples": [
+       "JanSport",
+       "Samsung",
+       "Coach",
+       "Not sure"
+      ]
+     },
+     {
+      "name": "description",
+      "label": "Describe the item, including any marks or contents that would identify it",
+      "type": "textarea",
+      "samples": [
+       "Black backpack with a broken left zipper, containing a blue notebook and gym shoes.",
+       "Phone in a clear case with a fern sticker on the back.",
+       "Brown leather wallet, initials E.V. stamped inside, holding a punch card from a coffee shop.",
+       "Ring of four keys with a small brass whale keychain."
+      ]
+     },
+     {
+      "name": "accurate",
+      "label": "I confirm these details are accurate and understand unclaimed items are disposed of after 30 days.",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "hardwaste",
+  "title": "City Council: Book a Hard Waste Collection",
+  "pages": [
+   {
+    "title": "Property details",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "Resident's full name",
+      "type": "text",
+      "samples": [
+       "Lachlan Pierce",
+       "Mei Lin Zhou",
+       "Ahmed Farouk",
+       "Chloe Bennett"
+      ]
+     },
+     {
+      "name": "street",
+      "label": "Street number and name of the collection address",
+      "type": "text",
+      "samples": [
+       "14 Wattle Street",
+       "3/82 Station Road",
+       "27 Banksia Crescent",
+       "105 Ferndale Avenue"
+      ]
+     },
+     {
+      "name": "suburb",
+      "label": "Suburb",
+      "type": "text",
+      "samples": [
+       "Brunswick",
+       "Northcote",
+       "Footscray",
+       "Coburg"
+      ]
+     },
+     {
+      "name": "postcode",
+      "label": "Postcode",
+      "type": "text",
+      "digits": 4,
+      "samples": [
+       "3056",
+       "3070",
+       "3011",
+       "3058"
+      ]
+     },
+     {
+      "name": "property_type",
+      "label": "Property type",
+      "type": "radio",
+      "options": [
+       "House",
+       "Townhouse or unit",
+       "Apartment building"
+      ]
+     },
+     {
+      "name": "occupancy",
+      "label": "Are you the owner or a tenant?",
+      "type": "radio",
+      "options": [
+       "Owner occupier",
+       "Tenant",
+       "Property manager"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Your contact details",
+    "fields": [
+     {
+      "name": "mobile",
+      "label": "Mobile number",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "0491570006",
+       "0491570156",
+       "0491570157",
+       "0491570158"
+      ]
+     },
+     {
+      "name": "email",
+      "label": "Email for your booking confirmation",
+      "type": "text",
+      "samples": [
+       "l.pierce@example.com",
+       "meilin.zhou@example.com",
+       "ahmed.farouk@example.com",
+       "chloeb@example.com"
+      ]
+     },
+     {
+      "name": "sms",
+      "label": "Would you like an SMS reminder the week before collection?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     },
+     {
+      "name": "rates_ref",
+      "label": "Rates assessment number (8 digits, top right of your rates notice)",
+      "type": "text",
+      "digits": 8,
+      "samples": [
+       "40217735",
+       "51800264",
+       "33975012",
+       "62048891"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "What needs collecting",
+    "fields": [
+     {
+      "name": "collection_type",
+      "label": "Type of collection",
+      "type": "select",
+      "options": [
+       "General hard waste",
+       "Green waste bundles",
+       "Metals and whitegoods",
+       "Mattresses only"
+      ]
+     },
+     {
+      "name": "mattresses",
+      "label": "How many mattresses?",
+      "type": "select",
+      "when": [
+       "collection_type",
+       "Mattresses only"
+      ],
+      "options": [
+       "1",
+       "2",
+       "3",
+       "4"
+      ]
+     },
+     {
+      "name": "volume",
+      "label": "Estimated size of your pile",
+      "type": "radio",
+      "options": [
+       "Less than 1 cubic metre",
+       "1 to 2 cubic metres",
+       "2 to 3 cubic metres"
+      ]
+     },
+     {
+      "name": "items",
+      "label": "List the items you will put out",
+      "type": "textarea",
+      "samples": [
+       "One broken bookshelf, two dining chairs and a rolled-up rug.",
+       "Old washing machine and a rusty barbecue frame.",
+       "Six bundles of pruned branches, each tied with string.",
+       "A queen mattress and a single mattress."
+      ]
+     },
+     {
+      "name": "location",
+      "label": "Where on the nature strip or frontage will the items be?",
+      "type": "text",
+      "samples": [
+       "Left of the driveway",
+       "In front of the letterbox",
+       "Side laneway entrance",
+       "Beside the street tree"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Conditions",
+    "fields": [
+     {
+      "name": "previous",
+      "label": "Have you had a hard waste collection this financial year?",
+      "type": "radio",
+      "options": [
+       "No",
+       "Yes, one",
+       "Yes, two or more"
+      ]
+     },
+     {
+      "name": "access",
+      "label": "Is there anything that could stop the truck reaching your pile?",
+      "type": "select",
+      "options": [
+       "No",
+       "Narrow street",
+       "Roadworks",
+       "Low branches or wires",
+       "Other"
+      ]
+     },
+     {
+      "name": "notes",
+      "label": "Additional notes for the collection crew",
+      "type": "textarea",
+      "samples": [
+       "Please note the street is one way from the north end.",
+       "The fridge door has already been removed.",
+       "Nothing further to add.",
+       "Pile is behind the parked trailer."
+      ]
+     },
+     {
+      "name": "no_hazard",
+      "label": "My pile contains no asbestos, paint, chemicals, gas bottles or building rubble.",
+      "type": "checkbox"
+     },
+     {
+      "name": "terms",
+      "label": "I will place items out no earlier than the weekend before my collection date.",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "cake",
+  "title": "Custom Cake Order Request",
+  "pages": [
+   {
+    "title": "Say hello",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "Who should we put the order under?",
+      "type": "text",
+      "samples": [
+       "Dana Whitfield",
+       "Jordan Okafor",
+       "Sofia Marchetti",
+       "Sam Nguyen"
+      ]
+     },
+     {
+      "name": "phone",
+      "label": "Best number to reach you (digits only)",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "4155550132",
+       "7185550164",
+       "5125550119",
+       "8085550187"
+      ]
+     },
+     {
+      "name": "email",
+      "label": "Where should we email your quote?",
+      "type": "text",
+      "samples": [
+       "dana.w@example.com",
+       "jordan.okafor@example.com",
+       "sofiam@example.com",
+       "sam.nguyen@example.com"
+      ]
+     },
+     {
+      "name": "heard",
+      "label": "How did you hear about us?",
+      "type": "select",
+      "options": [
+       "Friend or family",
+       "Social media",
+       "Walked past the shop",
+       "Search engine",
+       "Ordered before"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "The occasion",
+    "fields": [
+     {
+      "name": "occasion",
+      "label": "What are we celebrating?",
+      "type": "select",
+      "options": [
+       "Birthday",
+       "Wedding",
+       "Baby shower",
+       "Graduation",
+       "Anniversary",
+       "Something else"
+      ]
+     },
+     {
+      "name": "age",
+      "label": "What age or number should go on the cake?",
+      "type": "text",
+      "when": [
+       "occasion",
+       "Birthday"
+      ],
+      "samples": [
+       "1",
+       "16",
+       "40",
+       "75"
+      ]
+     },
+     {
+      "name": "date",
+      "label": "Date you need the cake (MM/DD/YYYY)",
+      "type": "text",
+      "samples": [
+       "01/16/2027",
+       "02/06/2027",
+       "03/20/2027",
+       "05/22/2027"
+      ]
+     },
+     {
+      "name": "servings",
+      "label": "How many people are you feeding?",
+      "type": "select",
+      "options": [
+       "Up to 12",
+       "13 to 24",
+       "25 to 50",
+       "51 to 100",
+       "More than 100"
+      ]
+     },
+     {
+      "name": "fulfilment",
+      "label": "Pickup or delivery?",
+      "type": "radio",
+      "options": [
+       "Pickup",
+       "Delivery"
+      ]
+     },
+     {
+      "name": "address",
+      "label": "Delivery address",
+      "type": "text",
+      "when": [
+       "fulfilment",
+       "Delivery"
+      ],
+      "samples": [
+       "218 Alder Lane, Apt 4",
+       "The Orchard Barn, 900 Mill Road",
+       "55 Lakeview Drive",
+       "1402 Juniper Street"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Design your cake",
+    "fields": [
+     {
+      "name": "flavor",
+      "label": "Cake flavor",
+      "type": "select",
+      "options": [
+       "Vanilla bean",
+       "Chocolate fudge",
+       "Lemon",
+       "Red velvet",
+       "Carrot",
+       "Funfetti"
+      ]
+     },
+     {
+      "name": "frosting",
+      "label": "Frosting",
+      "type": "radio",
+      "options": [
+       "Swiss meringue buttercream",
+       "American buttercream",
+       "Cream cheese",
+       "Chocolate ganache"
+      ]
+     },
+     {
+      "name": "message",
+      "label": "Writing on the cake (put \"none\" if not wanted)",
+      "type": "text",
+      "samples": [
+       "Happy Birthday Milo!",
+       "Congrats, Dr. Adaeze",
+       "Forty and fabulous",
+       "none"
+      ]
+     },
+     {
+      "name": "design",
+      "label": "Tell us about colors, theme and the look you have in mind",
+      "type": "textarea",
+      "samples": [
+       "Woodland theme in sage green with little fondant mushrooms.",
+       "Simple white tiers with fresh eucalyptus.",
+       "Bright rainbow sprinkles on the sides and a gold topper.",
+       "Navy and silver to match the school colors."
+      ]
+     },
+     {
+      "name": "allergies",
+      "label": "Any allergies or dietary needs we should know about?",
+      "type": "textarea",
+      "samples": [
+       "One guest has a tree nut allergy.",
+       "Egg-free if possible.",
+       "None that we know of.",
+       "Gluten-free for the whole cake, please."
+      ]
+     },
+     {
+      "name": "deposit",
+      "label": "I understand my order is not confirmed until a 50% deposit is paid.",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "driving",
+  "title": "Driving School: Book Your First Lesson",
+  "pages": [
+   {
+    "title": "Learner details",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "Learner's name as shown on their permit",
+      "type": "text",
+      "samples": [
+       "Ruby Castellano",
+       "Harrison Vo",
+       "Anika Sharma",
+       "Finn O'Rourke"
+      ]
+     },
+     {
+      "name": "dob",
+      "label": "Date of birth (DD/MM/YYYY)",
+      "type": "text",
+      "samples": [
+       "14/03/2009",
+       "02/11/2007",
+       "27/07/1998",
+       "09/01/2010"
+      ]
+     },
+     {
+      "name": "licence",
+      "label": "Learner permit number (9 digits)",
+      "type": "text",
+      "digits": 9,
+      "samples": [
+       "084512937",
+       "112904583",
+       "097336120",
+       "130058274"
+      ]
+     },
+     {
+      "name": "mobile",
+      "label": "Learner's mobile",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "0491570159",
+       "0491570110",
+       "0491570313",
+       "0491570737"
+      ]
+     },
+     {
+      "name": "email",
+      "label": "Learner's email",
+      "type": "text",
+      "samples": [
+       "ruby.c@example.com",
+       "harrison.vo@example.com",
+       "anika.sharma@example.com",
+       "finnor@example.com"
+      ]
+     },
+     {
+      "name": "booker",
+      "label": "Who is making this booking?",
+      "type": "radio",
+      "options": [
+       "I am the learner",
+       "Parent or guardian",
+       "Someone else"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Experience",
+    "fields": [
+     {
+      "name": "hours",
+      "label": "How many supervised hours have you logged?",
+      "type": "select",
+      "options": [
+       "None yet",
+       "1 to 20",
+       "21 to 60",
+       "61 to 120",
+       "More than 120"
+      ]
+     },
+     {
+      "name": "transmission",
+      "label": "Which car would you like to learn in?",
+      "type": "radio",
+      "options": [
+       "Automatic",
+       "Manual"
+      ]
+     },
+     {
+      "name": "history",
+      "label": "Have you had professional lessons before?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     },
+     {
+      "name": "focus_before",
+      "label": "What did your previous instructor have you working on?",
+      "type": "textarea",
+      "when": [
+       "history",
+       "Yes"
+      ],
+      "samples": [
+       "Reverse parallel parking and three-point turns.",
+       "Lane changes on multi-lane roads.",
+       "Mostly roundabouts and give way rules.",
+       "Hill starts and smooth gear changes."
+      ]
+     },
+     {
+      "name": "medical",
+      "label": "Any medical condition or learning need your instructor should know about?",
+      "type": "textarea",
+      "samples": [
+       "I wear glasses for distance.",
+       "I have ADHD and prefer short, clear instructions.",
+       "Nothing to report.",
+       "Mild anxiety in heavy traffic."
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Your lesson",
+    "fields": [
+     {
+      "name": "package",
+      "label": "Choose a lesson option",
+      "type": "select",
+      "options": [
+       "Single 60 minute lesson",
+       "Single 90 minute lesson",
+       "5 lesson pack",
+       "10 lesson pack",
+       "Test day package"
+      ]
+     },
+     {
+      "name": "pickup",
+      "label": "Pick-up address",
+      "type": "text",
+      "samples": [
+       "8 Grevillea Close, Parramatta",
+       "Ryde Secondary front gate",
+       "42 Ocean Parade, Manly",
+       "Unit 6, 19 King Street, Newtown"
+      ]
+     },
+     {
+      "name": "days",
+      "label": "Preferred day",
+      "type": "select",
+      "options": [
+       "Weekday morning",
+       "Weekday after school",
+       "Weekday evening",
+       "Saturday",
+       "Sunday"
+      ]
+     },
+     {
+      "name": "instructor",
+      "label": "Instructor preference",
+      "type": "radio",
+      "options": [
+       "No preference",
+       "Female instructor",
+       "Male instructor"
+      ]
+     },
+     {
+      "name": "terms",
+      "label": "I agree to give 24 hours' notice to cancel or reschedule, or pay the lesson fee.",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "repairs",
+  "title": "Community Housing: Report a Repair",
+  "pages": [
+   {
+    "title": "Tenant",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "Name of tenant on the lease",
+      "type": "text",
+      "samples": [
+       "Gloria Tamati",
+       "Peter Kowalski",
+       "Fatima Haddad",
+       "Daniel Reyes"
+      ]
+     },
+     {
+      "name": "tenancy",
+      "label": "Tenancy reference number (7 digits)",
+      "type": "text",
+      "digits": 7,
+      "samples": [
+       "4820193",
+       "5137740",
+       "3908812",
+       "6241057"
+      ]
+     },
+     {
+      "name": "address",
+      "label": "Address where the repair is needed",
+      "type": "text",
+      "samples": [
+       "5/31 Hopetoun Street",
+       "12 Acacia Court",
+       "Unit 18, 200 Harbour Road",
+       "7 Kurrajong Way"
+      ]
+     },
+     {
+      "name": "phone",
+      "label": "Contact phone number",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "0491571266",
+       "0491571491",
+       "0491571804",
+       "0491572549"
+      ]
+     },
+     {
+      "name": "email",
+      "label": "Email (we send the work order here)",
+      "type": "text",
+      "samples": [
+       "gloria.tamati@example.com",
+       "pkowalski@example.com",
+       "fatima.h@example.com",
+       "daniel.reyes@example.com"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "The problem",
+    "fields": [
+     {
+      "name": "area",
+      "label": "Where is the problem?",
+      "type": "select",
+      "options": [
+       "Kitchen",
+       "Bathroom or toilet",
+       "Bedroom",
+       "Living area",
+       "Laundry",
+       "Outside",
+       "Shared area"
+      ]
+     },
+     {
+      "name": "trade",
+      "label": "What is it to do with?",
+      "type": "select",
+      "options": [
+       "Plumbing",
+       "Electrical",
+       "Doors, windows or locks",
+       "Heating or hot water",
+       "Roof or ceiling",
+       "Pests",
+       "Other"
+      ]
+     },
+     {
+      "name": "details",
+      "label": "Describe what is wrong",
+      "type": "textarea",
+      "samples": [
+       "The kitchen tap drips constantly and the cupboard underneath is damp.",
+       "The bedroom window will not latch shut.",
+       "No hot water since yesterday morning.",
+       "A brown stain on the lounge ceiling gets bigger when it rains."
+      ]
+     },
+     {
+      "name": "started",
+      "label": "When did you first notice it?",
+      "type": "radio",
+      "options": [
+       "Today",
+       "In the past week",
+       "More than a week ago"
+      ]
+     },
+     {
+      "name": "danger",
+      "label": "Is anyone's safety at immediate risk?",
+      "type": "radio",
+      "options": [
+       "No",
+       "Yes"
+      ]
+     },
+     {
+      "name": "danger_detail",
+      "label": "Tell us what the risk is",
+      "type": "textarea",
+      "when": [
+       "danger",
+       "Yes"
+      ],
+      "samples": [
+       "Water is leaking near a power point.",
+       "The front door cannot be locked.",
+       "Sparks came from the stove switch.",
+       "Part of the ceiling is sagging above a bed."
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Access to your home",
+    "fields": [
+     {
+      "name": "time",
+      "label": "Best time for a tradesperson to visit",
+      "type": "radio",
+      "options": [
+       "Morning (8 to 12)",
+       "Afternoon (12 to 5)",
+       "Any time"
+      ]
+     },
+     {
+      "name": "pets",
+      "label": "Are there pets at the property?",
+      "type": "radio",
+      "options": [
+       "No",
+       "Yes"
+      ]
+     },
+     {
+      "name": "pet_detail",
+      "label": "What pets, and can they be secured?",
+      "type": "text",
+      "when": [
+       "pets",
+       "Yes"
+      ],
+      "samples": [
+       "One small dog, can be kept in the yard",
+       "Two indoor cats, will shut in bedroom",
+       "A rabbit in a hutch out the back",
+       "Large dog, will be crated"
+      ]
+     },
+     {
+      "name": "access_notes",
+      "label": "Access instructions",
+      "type": "textarea",
+      "samples": [
+       "Buzz unit 5 at the front gate.",
+       "Please knock loudly as the doorbell is broken.",
+       "Use the side path, the front steps are blocked.",
+       "Call ten minutes before arriving."
+      ]
+     },
+     {
+      "name": "consent",
+      "label": "I consent to a contractor being given my name and phone number to arrange the visit.",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "archives",
+  "title": "County Historical Society: Research Request",
+  "pages": [
+   {
+    "title": "Researcher information",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "Name (Given name and surname)",
+      "type": "text",
+      "samples": [
+       "Margaret Ellison",
+       "Theodore Banks",
+       "Yuki Tanaka",
+       "Rosalind Achebe"
+      ]
+     },
+     {
+      "name": "mailing",
+      "label": "Mailing address",
+      "type": "textarea",
+      "samples": [
+       "47 Orchard Street, Millbrook, VT 05401",
+       "PO Box 219, Cedar Falls, IA 50613",
+       "880 Prairie View Rd, Lawrence, KS 66044",
+       "12 Beacon Court, Salem, OR 97301"
+      ]
+     },
+     {
+      "name": "email",
+      "label": "Email address",
+      "type": "text",
+      "samples": [
+       "m.ellison@example.com",
+       "tbanks@example.com",
+       "yuki.tanaka@example.com",
+       "rachebe@example.com"
+      ]
+     },
+     {
+      "name": "telephone",
+      "label": "Telephone (10 digits)",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "8025550147",
+       "3195550121",
+       "7855550173",
+       "9715550105"
+      ]
+     },
+     {
+      "name": "member",
+      "label": "Are you a member of the Society?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     },
+     {
+      "name": "member_no",
+      "label": "Membership number",
+      "type": "text",
+      "when": [
+       "member",
+       "Yes"
+      ],
+      "samples": [
+       "M-0412",
+       "M-1187",
+       "L-0036",
+       "F-0759"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Your research",
+    "fields": [
+     {
+      "name": "topic_type",
+      "label": "What are you researching?",
+      "type": "select",
+      "options": [
+       "Family history",
+       "House or property history",
+       "Local business",
+       "Military service",
+       "Academic project",
+       "Other"
+      ]
+     },
+     {
+      "name": "subject",
+      "label": "Name of the person, family, building or business being researched",
+      "type": "text",
+      "samples": [
+       "The Hollister family",
+       "The old Grange Hall on Route 9",
+       "Pruitt & Sons Hardware",
+       "Corporal James Whitaker"
+      ]
+     },
+     {
+      "name": "period",
+      "label": "Approximate years of interest",
+      "type": "text",
+      "samples": [
+       "1870 to 1900",
+       "1920s",
+       "1941 to 1946",
+       "1885 to 1960"
+      ]
+     },
+     {
+      "name": "question",
+      "label": "What specific question would you like answered?",
+      "type": "textarea",
+      "samples": [
+       "When did my great-grandparents arrive in the county, and where did they live?",
+       "What year was the house at our address built, and who first owned it?",
+       "Are there photographs of the storefront before the fire?",
+       "Where is this veteran buried?"
+      ]
+     },
+     {
+      "name": "known",
+      "label": "Sources you have already checked",
+      "type": "textarea",
+      "samples": [
+       "Federal census for 1880 and 1900.",
+       "The county deed index online.",
+       "None yet.",
+       "Newspaper obituaries and a family Bible."
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Service and delivery",
+    "fields": [
+     {
+      "name": "service",
+      "label": "Service requested",
+      "type": "radio",
+      "options": [
+       "Staff research by mail",
+       "Reading room visit",
+       "Copies of a known item"
+      ]
+     },
+     {
+      "name": "visit_date",
+      "label": "Preferred visit date (MM/DD/YYYY)",
+      "type": "text",
+      "when": [
+       "service",
+       "Reading room visit"
+      ],
+      "samples": [
+       "01/14/2027",
+       "02/03/2027",
+       "03/11/2027",
+       "04/08/2027"
+      ]
+     },
+     {
+      "name": "budget",
+      "label": "Maximum research fee you authorize before we contact you",
+      "type": "select",
+      "options": [
+       "$25",
+       "$50",
+       "$100",
+       "$200"
+      ]
+     },
+     {
+      "name": "format",
+      "label": "How would you like copies?",
+      "type": "radio",
+      "options": [
+       "Digital scans by email",
+       "Photocopies by mail"
+      ]
+     },
+     {
+      "name": "publish",
+      "label": "Do you plan to publish any of the material?",
+      "type": "radio",
+      "options": [
+       "No",
+       "Yes",
+       "Not sure yet"
+      ]
+     },
+     {
+      "name": "policy",
+      "label": "I have read the fee schedule and agree to request permission before reproducing any material.",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
  }
 ]

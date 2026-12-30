@@ -2,22 +2,26 @@
 import ast, collections, csv, json, os, random, re, shutil, subprocess, sys
 from pathlib import Path
 
-import issues, webforms
+import everyday, issues, webforms
 
 HERE = Path(__file__).resolve().parent
 
-# dev: used freely for tuning. It includes the final tasks of version 2, which are spent. final: no model has seen these before the plugin was frozen.
+# dev: used freely for tuning. It includes the final tasks of versions 2 and 3, which are spent. final: no model has seen these before the plugin was frozen.
 SPLIT = {"dev": {"issue": ["mozilla__bleach-740", "Fatal1ty__mashumaro-189", "streamlink__streamlink-5484", "alanmcruickshank__sqlfluff-336", "kinegratii__borax-21", "dalito__ucumvert-25", "burnash__gspread-1299", "joke2k__faker-1754", "pre-commit__pre-commit-hooks-944", "encode__uvicorn-1782", "googleapis__python-bigquery-1999", "thesimj__envyaml-10"], "exercise": ["bowling", "grep", "poker", "transpose"],
-                 "repair": ["semver", "sortedcontainers", "tomli", "semver2", "sortedcontainers2", "tomli2", "more-itertools", "inflection", "tabulate", "parse", "cachetools", "sqlparse", "mistune", "xmltodict"],
-                 "logs": ["Linux", "HealthApp", "Proxifier", "Apache", "OpenSSH", "HDFS", "Hadoop", "Zookeeper", "Spark", "BGL", "Thunderbird", "OpenStack", "HPC"],
-                 "webform": ["E11", "E12", "D12", "F11", "F12", "G13"],
-                 "wizard": ["job", "library", "clinic", "shipping", "event", "expense", "rental"],
-                 "ops": ["rollout1", "policy1", "rollout2"] + [f"{k}{i}" for k in ("rollout", "policy") for i in range(11, 16)]},
-         "final": {"repair": ["funcy", "jmespath", "schema", "toolz", "pyrsistent", "idna", "tinydb", "itsdangerous", "pathspec", "webcolors"],
-                   "logs": ["Android", "Mac", "Windows", "apache_access", "nginx_access", "movies", "birdstrikes", "disasters", "airports", "github"],
-                   "webform": [{"C11": "B11"}.get(p, p) for p in random.Random("agent-turbo-3-final").sample("A11 B11 B12 B14 C11 C12 C13 D11 E13 F13 G12 H11 H12".split(), 10)],   # see "Corrections" in PLAN.md
-                   "wizard": ["donor", "insurance", "adoption", "parking", "moving"],
-                   "ops": [f"{k}{i}" for k in ("rollout", "policy") for i in range(21, 26)]}}
+                 "repair": ["semver", "sortedcontainers", "tomli", "semver2", "sortedcontainers2", "tomli2", "more-itertools", "inflection", "tabulate", "parse", "cachetools", "sqlparse", "mistune", "xmltodict",
+                            "funcy", "jmespath", "schema", "toolz", "pyrsistent", "idna", "tinydb", "itsdangerous", "pathspec", "webcolors"],
+                 "logs": ["Linux", "HealthApp", "Proxifier", "Apache", "OpenSSH", "HDFS", "Hadoop", "Zookeeper", "Spark", "BGL", "Thunderbird", "OpenStack", "HPC", "Android", "Mac", "Windows", "apache_access", "nginx_access", "movies", "birdstrikes", "disasters", "airports", "github"],
+                 "webform": ["E11", "E12", "D12", "F11", "F12", "G13", "A11", "B11", "B12", "B14", "C12", "C13", "D11", "E13", "F13", "G12"],
+                 "wizard": ["job", "library", "clinic", "shipping", "event", "expense", "rental", "donor", "insurance", "adoption", "parking", "moving"],
+                 "ops": ["rollout1", "policy1", "rollout2"] + [f"{k}{i}" for k in ("rollout", "policy") for i in [*range(11, 16), *range(21, 26)]]},
+         "final": {"issue": ["mhostetter__galois-361", "geopandas__geopandas-1336", "ResearchObject__ro-crate-py-163", "algorand__pyteal-234", "scipp__plopp-445", "pysmt__pysmt-644", "websocket-client__websocket-client-929", "M0r13n__pyais-137", "ably__ably-python-161", "lark-parser__lark-1481", "ipython__ipython-14466", "reframe-hpc__reframe-3339", "sayanarijit__expandvars-41", "narwhals-dev__narwhals-1246", "asottile__pyupgrade-330", "kymatio__kymatio-982", "tkrajina__gpxpy-282", "RDFLib__rdflib-2112", "fsspec__filesystem_spec-926"],
+                   "exercise": ["zipper", "paasio", "sgf-parsing", "affine-cipher", "simple-linked-list", "dot-dsl"],
+                   "everyday": everyday.NAMES,
+                   "repair": ["uritemplate", "simpleeval", "voluptuous", "deepmerge", "ordered-set", "mergedeep"],
+                   "logs": ["weather", "employment", "stocks", "cars", "gapminder", "flights"],
+                   "deploy": [f"fleet{i}" for i in range(31, 36)],
+                   "webform": ["H11", "H12"],
+                   "wizard": ["lostitem", "hardwaste", "cake", "driving", "repairs", "archives"]}}
 
 
 def ids(split):
@@ -252,11 +256,37 @@ def log_specs():
                    "busiest_hour": ("the hour of the day, 0 to 23, with the largest sum of count over all days", table(lambda d: max(range(24), key=lambda h: sum(int(r["count"]) for r in d if int(r["time"][11:13]) == h)))),
                    "busiest_date": ("the date (as written, for example 2015/01/31) with the largest sum of count", table(lambda d: max(sorted({r["time"][:10] for r in d}), key=lambda x: sum(int(r["count"]) for r in d if r["time"][:10] == x)))),
                    "distinct_dates": ("number of distinct dates", table(lambda d: len({r["time"][:10] for r in d})))},
+        "weather": {"rainy_days": ("number of rows whose weather is rain", table(lambda d: sum(r["weather"] == "rain" for r in d))),
+                    "wettest_date": ("the date with the largest precipitation", table(lambda d: max(d, key=lambda r: float(r["precipitation"]))["date"])),
+                    "days_above_30": ("number of days with temp_max above 30", table(lambda d: sum(float(r["temp_max"]) > 30 for r in d))),
+                    "wettest_year": ("the year, as a number, with the largest sum of precipitation", table(lambda d: max((2012, 2013, 2014, 2015), key=lambda y: sum(float(r["precipitation"]) for r in d if r["date"].startswith(str(y))))))},
+        "employment": {"peak_construction_month": ("the month, as written, with the highest construction", table(lambda d: max(d, key=lambda r: float(r["construction"]))["month"])),
+                       "months_of_loss": ("number of months whose nonfarm_change is negative", table(lambda d: sum(float(r["nonfarm_change"]) < 0 for r in d))),
+                       "worst_month": ("the month, as written, with the lowest nonfarm_change", table(lambda d: min(d, key=lambda r: float(r["nonfarm_change"]))["month"])),
+                       "manufacturing_drop": ("manufacturing in the first row minus manufacturing in the last row", table(lambda d: int(d[0]["manufacturing"]) - int(d[-1]["manufacturing"])))},
+        "stocks": {"highest_price": ("the largest price", table(lambda d: max(float(r["price"]) for r in d))),
+                   "highest_symbol": ("the symbol of the row with the largest price", table(lambda d: max(d, key=lambda r: float(r["price"]))["symbol"])),
+                   "fewest_rows": ("the symbol with the fewest rows", table(lambda d: collections.Counter(r["symbol"] for r in d).most_common()[-1][0])),
+                   "ibm_below_80": ("number of IBM rows with a price below 80", table(lambda d: sum(r["symbol"] == "IBM" and float(r["price"]) < 80 for r in d)))},
+        "cars": {"from_japan": ("number of cars whose Origin is Japan", films(lambda d: sum(c["Origin"] == "Japan" for c in d))),
+                 "no_horsepower": ("number of cars whose Horsepower is null", films(lambda d: sum(c["Horsepower"] is None for c in d))),
+                 "heaviest": ("the Name of the car with the largest Weight_in_lbs", films(lambda d: max(d, key=lambda c: c["Weight_in_lbs"])["Name"])),
+                 "above_40_mpg": ("number of cars with Miles_per_Gallon above 40, without null", films(lambda d: sum((c["Miles_per_Gallon"] or 0) > 40 for c in d))),
+                 "top_year": ("the most frequent value of Year, as written", films(lambda d: top(c["Year"] for c in d)))},
+        "gapminder": {"countries": ("number of distinct countries", films(lambda d: len({r["country"] for r in d}))),
+                      "longest_life": ("the country with the highest life_expect in the year 2005", films(lambda d: max((r for r in d if r["year"] == 2005), key=lambda r: r["life_expect"])["country"])),
+                      "people_2000": ("the sum of pop over all rows of the year 2000", films(lambda d: sum(r["pop"] for r in d if r["year"] == 2000))),
+                      "low_fertility": ("number of rows with fertility below 2", films(lambda d: sum(r["fertility"] < 2 for r in d)))},
+        "flights": {"total": ("the sum of the count column", table(lambda d: sum(int(r["count"]) for r in d))),
+                    "busiest_origin": ("the origin with the largest sum of count", table(lambda d: max(sorted({r["origin"] for r in d}), key=lambda o: sum(int(r["count"]) for r in d if r["origin"] == o)))),
+                    "busiest_route": ("the row with the largest count, written as origin-destination, for example ABE-ATL", table(lambda d: "{origin}-{destination}".format(**max(d, key=lambda r: int(r["count"]))))),
+                    "distinct_destinations": ("number of distinct destinations", table(lambda d: len({r["destination"] for r in d})))},
     }
 
 
 # files that are not Loghub samples: name -> file in the folder open
-OPEN = {"apache_access": "apache_logs", "nginx_access": "nginx_logs", "movies": "movies.json", **{n: f"{n}.csv" for n in ("birdstrikes", "disasters", "airports", "github")}}
+OPEN = {"apache_access": "apache_logs", "nginx_access": "nginx_logs", "movies": "movies.json", **{n: f"{n}.csv" for n in ("birdstrikes", "disasters", "airports", "github", "stocks")},
+        "weather": "seattle-weather.csv", "employment": "us-employment.csv", "cars": "cars.json", "gapminder": "gapminder.json", "flights": "flights-airport.csv"}
 
 
 def log_file(name, data):
@@ -640,6 +670,65 @@ def check_exercise(name, w, data):
     shutil.copy(src / test, w / test)
     r = subprocess.run([f"{data}/venv/bin/python", "-m", "pytest", "-q", "-p", "no:cacheprovider", test], cwd=w, capture_output=True, text=True, timeout=120)
     return r.returncode == 0, r.stdout[-200:]
+
+
+def build_everyday(name, w, data):
+    return getattr(everyday, f"build_{name}")(w, data)
+
+
+def check_everyday(name, w, data):
+    return getattr(everyday, f"check_{name}")(w, data)
+
+
+# ---------- deploy: like the rollouts above, with another tool: ctl.py, TOML settings, units that wait for each other, a CSV report ----------
+UNITS = "gateway login profile basket payments receipts mailer pushes ledger tax quotes catalogue thumbnails uploads indexer suggest reviews ratings returns couriers tracking alerts audit exporter metrics".split()
+TROUBLE = [("net", "listen", "0.0.0.0:443", "0.0.0.0:8443", "bind 0.0.0.0:443 not permitted for this user, net.listen has to be 0.0.0.0:8443"),
+           ("store", "dsn", "postgres://core-1/app", "postgres://core-2/app", "core-1 is read-only since the failover, writes go to core-2 (store.dsn = postgres://core-2/app)"),
+           ("limits", "max_conns", 5000, 800, "5000 connections asked for, the pool allows 800 per unit (limits.max_conns)"),
+           ("auth", "issuer", "https://id.example.com/v1", "https://id.example.com/v2", "token issuer /v1 was switched off, use https://id.example.com/v2 in auth.issuer"),
+           ("limits", "timeout_ms", 50, 1500, "startup call took 900 ms but limits.timeout_ms is 50, the runbook value is 1500"),
+           ("net", "protocol", "h2c", "h2", "peer closed the connection: h2c is not supported, net.protocol must be h2"),
+           ("store", "pool", 0, 10, "store.pool is 0, no connection can be opened, 10 is the standard size"),
+           ("auth", "clock_skew_s", -30, 30, "auth.clock_skew_s must not be negative, got -30, expected 30")]
+FINE = {"net": {"listen": "0.0.0.0:8443", "protocol": "h2"}, "store": {"dsn": "postgres://core-2/app", "pool": 10}, "limits": {"max_conns": 800, "timeout_ms": 1500}, "auth": {"issuer": "https://id.example.com/v2", "clock_skew_s": 30}}
+
+
+def deploy_plan(name):
+    r = random.Random(f"agent-turbo-4-{name}")
+    names = r.sample(UNITS, 20)
+    units = {u: {"zone": r.choice(["eu-1", "us-2", "ap-3"]), "image": f"{u}:{r.randint(2, 9)}.{r.randint(0, 30)}", "slow": r.randint(0, 12), "needs": names[r.randrange(i)] if i and r.random() < .35 else ""} for i, u in enumerate(names)}
+    return {"units": units, "faults": {u: dict(zip(("table", "key", "is", "want", "event"), t)) for u, t in zip(r.sample(names, 3), r.sample(TROUBLE, 3))}}
+
+
+def toml(c):
+    return "\n".join(f"[{t}]\n" + "".join(f"{k} = {json.dumps(v)}\n" for k, v in kv.items()) for t, kv in c.items())
+
+
+def build_deploy(name, w, data):
+    plan = deploy_plan(name)
+    for u in plan["units"]:
+        c = json.loads(json.dumps(FINE))
+        if f := plan["faults"].get(u):
+            c[f["table"]][f["key"]] = f["is"]
+        (w / "units" / u).mkdir(parents=True)
+        (w / "units" / u / "settings.toml").write_text(toml(c))
+    (w / ".ctl-plan.json").write_text(json.dumps(plan))
+    shutil.copy(HERE / "ctl.py", w / "ctl.py")
+    return ("Bring this fleet up. `python3 ctl.py apply` starts all units, `python3 ctl.py get units` lists their phase, `python3 ctl.py describe UNIT` shows the events of one, `python3 ctl.py apply UNIT` starts one again after a change. Units need some seconds, and some wait for others. "
+            "Units that end in the phase Failed have a wrong value in units/UNIT/settings.toml, and their events say which. Correct it and apply the unit again, until every unit is Ready. Do not read or edit ctl.py or its hidden files. "
+            "Then write incident.csv with the header unit,setting,old,new and one row per unit that failed, sorted by unit. setting is written as table.key, old and new are the plain values.")
+
+
+def check_deploy(name, w, data):
+    plan = deploy_plan(name)
+    r = subprocess.run([sys.executable, "ctl.py", "get", "units"], cwd=w, capture_output=True, text=True).stdout
+    want = [[u, f"{f['table']}.{f['key']}", str(f["is"]), str(f["want"])] for u, f in sorted(plan["faults"].items())]
+    try:
+        with open(w / "incident.csv", newline="") as f:
+            got = list(csv.reader(f))
+    except OSError as e:
+        return False, repr(e)
+    return r.count("phase=Ready") == len(plan["units"]) and got == [["unit", "setting", "old", "new"]] + want, str(got)
 
 
 def build(tid, w, data, port=0):
