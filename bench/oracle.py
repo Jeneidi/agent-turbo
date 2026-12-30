@@ -1,11 +1,12 @@
-"""Prove every task is solvable and every check is strict: the untouched workspace must fail and a scripted correct answer must pass."""
+"""Prove every task is solvable and every check is strict: the untouched workspace must fail and a scripted correct answer must pass.
+oracle.py DATA_DIR [dev|final]"""
 import json, subprocess, sys, tempfile, time
 from pathlib import Path
 
 import tasks, webforms
 
 data, bad = str(Path(sys.argv[1]).resolve()), 0
-for tid in tasks.ids("dev") + tasks.ids("final"):
+for tid in tasks.ids("dev") + tasks.ids("final") if len(sys.argv) < 3 else tasks.ids(sys.argv[2]):
     fam, name = tid.split("/")
     with tempfile.TemporaryDirectory() as d:
         w = Path(d) / "work"
@@ -27,7 +28,7 @@ for tid in tasks.ids("dev") + tasks.ids("final"):
             give, want = tasks.policy_configs(name)
             for i, s in enumerate(want):
                 (w / "services" / s / f"config.{tasks.kind(i)}").write_text(tasks.dump(want[s], tasks.kind(i)))
-            ch = {s: sorted(k for k in want[s] if want[s][k] != give[s].get(k)) for s in want}
+            ch = {s: tasks.changed(give[s], want[s]) for s in want}
             (w / "changes.json").write_text(json.dumps({s: k for s, k in ch.items() if k}))
         else:
             for s, f in tasks.ops_plan(name)["faults"].items():

@@ -1,0 +1,953 @@
+[
+ {
+  "key": "donor",
+  "title": "Become a Blood Donor: New Donor Registration",
+  "pages": [
+   {
+    "title": "About you",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "Full name (exactly as shown on your photo ID)",
+      "type": "text",
+      "samples": [
+       "Priya Anne Raman",
+       "Lachlan James O'Brien",
+       "Mei Ling Chow",
+       "Thomas Peter Vella"
+      ]
+     },
+     {
+      "name": "dob",
+      "label": "Date of birth (DD/MM/YYYY)",
+      "type": "text",
+      "samples": [
+       "14/03/1991",
+       "02/11/1978",
+       "27/07/2004",
+       "09/01/1965"
+      ]
+     },
+     {
+      "name": "sex",
+      "label": "Sex assigned at birth",
+      "type": "radio",
+      "options": [
+       "Female",
+       "Male",
+       "Another term"
+      ]
+     },
+     {
+      "name": "blood_type",
+      "label": "Do you know your blood type?",
+      "type": "select",
+      "options": [
+       "O+",
+       "O-",
+       "A+",
+       "A-",
+       "B+",
+       "B-",
+       "AB",
+       "I don't know"
+      ]
+     },
+     {
+      "name": "donated_before",
+      "label": "Have you donated blood in Australia before?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     },
+     {
+      "name": "donor_number",
+      "label": "Your donor number (7 digits)",
+      "type": "text",
+      "digits": 7,
+      "samples": [
+       "4820193",
+       "1057364",
+       "7739021",
+       "3092846"
+      ],
+      "when": [
+       "donated_before",
+       "Yes"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "A quick eligibility check",
+    "fields": [
+     {
+      "name": "weight",
+      "label": "Do you weigh at least 50 kg?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No",
+       "Not sure"
+      ]
+     },
+     {
+      "name": "tattoo",
+      "label": "Have you had a tattoo or piercing in the last 4 months?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     },
+     {
+      "name": "travel",
+      "label": "Have you travelled outside Australia in the last 12 months?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     },
+     {
+      "name": "countries",
+      "label": "Which countries did you visit, and when did you return?",
+      "type": "textarea",
+      "samples": [
+       "Indonesia (Bali), returned 12 August 2026.",
+       "Italy and Greece, back on 3 October 2026.",
+       "Vietnam and Cambodia, returned late February 2026.",
+       "New Zealand only, home on 20 June 2026."
+      ],
+      "when": [
+       "travel",
+       "Yes"
+      ]
+     },
+     {
+      "name": "medicines",
+      "label": "List any medicines you are currently taking (write 'none' if not applicable)",
+      "type": "textarea",
+      "samples": [
+       "None",
+       "Cetirizine for hay fever, as needed.",
+       "Levothyroxine 50 mcg daily.",
+       "Salbutamol inhaler before exercise."
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Staying in touch",
+    "fields": [
+     {
+      "name": "mobile",
+      "label": "Mobile number (10 digits, no spaces)",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "0412683951",
+       "0438209174",
+       "0401557326",
+       "0477812630"
+      ]
+     },
+     {
+      "name": "email",
+      "label": "Email address",
+      "type": "text",
+      "samples": [
+       "priya.raman@example.com",
+       "lachie.obrien@example.com",
+       "meiling.chow@example.com",
+       "tvella@example.com"
+      ]
+     },
+     {
+      "name": "postcode",
+      "label": "Home postcode",
+      "type": "text",
+      "digits": 4,
+      "samples": [
+       "3056",
+       "2042",
+       "4101",
+       "6008"
+      ]
+     },
+     {
+      "name": "contact_pref",
+      "label": "How should we remind you about appointments?",
+      "type": "radio",
+      "options": [
+       "SMS",
+       "Email",
+       "Phone call"
+      ]
+     },
+     {
+      "name": "urgent",
+      "label": "Contact me when my blood type is urgently needed",
+      "type": "checkbox"
+     },
+     {
+      "name": "privacy",
+      "label": "I have read the Privacy Collection Notice and consent to my information being collected",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "insurance",
+  "title": "Get Your Auto Insurance Quote",
+  "pages": [
+   {
+    "title": "Let's get started",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "First name, middle initial and last name",
+      "type": "text",
+      "samples": [
+       "Marcus T Holloway",
+       "Dana R Kim",
+       "Luis A Ortega",
+       "Brianna K Schultz"
+      ]
+     },
+     {
+      "name": "street",
+      "label": "Street address where the car is kept",
+      "type": "text",
+      "samples": [
+       "418 Maple Ridge Dr",
+       "92 Coldwater Ln Apt 3B",
+       "1507 N Harlow Ave",
+       "33 Pinecrest Ct"
+      ]
+     },
+     {
+      "name": "zip",
+      "label": "ZIP code",
+      "type": "text",
+      "digits": 5,
+      "samples": [
+       "43017",
+       "85254",
+       "30307",
+       "97217"
+      ]
+     },
+     {
+      "name": "residence",
+      "label": "Do you own or rent your home?",
+      "type": "select",
+      "options": [
+       "Own a house",
+       "Own a condo",
+       "Rent",
+       "Live with parents",
+       "Other"
+      ]
+     },
+     {
+      "name": "insured",
+      "label": "Do you currently have auto insurance?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     },
+     {
+      "name": "carrier",
+      "label": "Who is your current insurer?",
+      "type": "select",
+      "options": [
+       "GEICO",
+       "State Farm",
+       "Progressive",
+       "Allstate",
+       "Other"
+      ],
+      "when": [
+       "insured",
+       "Yes"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Your vehicle",
+    "fields": [
+     {
+      "name": "vehicle",
+      "label": "Year, make and model",
+      "type": "text",
+      "samples": [
+       "2019 Honda CR-V",
+       "2022 Toyota Corolla",
+       "2015 Ford F-150",
+       "2021 Subaru Outback"
+      ]
+     },
+     {
+      "name": "ownership",
+      "label": "Is this vehicle owned, financed or leased?",
+      "type": "radio",
+      "options": [
+       "Owned",
+       "Financed",
+       "Leased"
+      ]
+     },
+     {
+      "name": "use",
+      "label": "Primary use",
+      "type": "select",
+      "options": [
+       "Commuting",
+       "Pleasure",
+       "Business",
+       "Farm"
+      ]
+     },
+     {
+      "name": "commute",
+      "label": "One-way commute distance in miles",
+      "type": "text",
+      "samples": [
+       "6",
+       "14",
+       "23",
+       "41"
+      ],
+      "when": [
+       "use",
+       "Commuting"
+      ]
+     },
+     {
+      "name": "mileage",
+      "label": "Estimated annual mileage",
+      "type": "text",
+      "samples": [
+       "7,500",
+       "12,000",
+       "18,000",
+       "5,000"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Driver details and your quote",
+    "fields": [
+     {
+      "name": "dob",
+      "label": "Date of birth (MM/DD/YYYY)",
+      "type": "text",
+      "samples": [
+       "06/18/1987",
+       "11/02/1994",
+       "03/25/1969",
+       "09/30/2001"
+      ]
+     },
+     {
+      "name": "marital",
+      "label": "Marital status",
+      "type": "select",
+      "options": [
+       "Single",
+       "Married",
+       "Divorced",
+       "Widowed"
+      ]
+     },
+     {
+      "name": "incidents",
+      "label": "Any accidents or violations in the past 5 years?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     },
+     {
+      "name": "email",
+      "label": "Email (we'll send your quote here)",
+      "type": "text",
+      "samples": [
+       "mholloway@example.com",
+       "dana.kim@example.com",
+       "luis.ortega@example.com",
+       "bschultz@example.com"
+      ]
+     },
+     {
+      "name": "phone",
+      "label": "Phone number (10 digits)",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "6145550182",
+       "4805550147",
+       "4045550119",
+       "5035550163"
+      ]
+     },
+     {
+      "name": "consent",
+      "label": "I agree to receive calls and texts about my quote. Consent is not a condition of purchase.",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "adoption",
+  "title": "Dog Adoption Application",
+  "pages": [
+   {
+    "title": "Your information",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "Adopter's name",
+      "type": "text",
+      "samples": [
+       "Hannah Whitfield",
+       "Devon Carter",
+       "Aisha Bello",
+       "Greg Nakamura"
+      ]
+     },
+     {
+      "name": "age_group",
+      "label": "Your age",
+      "type": "radio",
+      "options": [
+       "18-20",
+       "21-39",
+       "40-64",
+       "65+"
+      ]
+     },
+     {
+      "name": "cell",
+      "label": "Best number to reach you (digits only)",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "5125550134",
+       "7375550176",
+       "5125550190",
+       "8305550112"
+      ]
+     },
+     {
+      "name": "email",
+      "label": "E-mail",
+      "type": "text",
+      "samples": [
+       "hannah.w@example.com",
+       "devon.carter@example.com",
+       "aisha.bello@example.com",
+       "gnakamura@example.com"
+      ]
+     },
+     {
+      "name": "dog",
+      "label": "Name of the dog you're interested in (or 'open to suggestions')",
+      "type": "text",
+      "samples": [
+       "Biscuit",
+       "Juniper",
+       "Open to suggestions",
+       "Moose"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Your home",
+    "fields": [
+     {
+      "name": "home_type",
+      "label": "What type of home do you live in?",
+      "type": "select",
+      "options": [
+       "House",
+       "Apartment",
+       "Townhouse",
+       "Mobile home",
+       "Farm or ranch"
+      ]
+     },
+     {
+      "name": "tenure",
+      "label": "Do you rent or own?",
+      "type": "radio",
+      "options": [
+       "Rent",
+       "Own"
+      ]
+     },
+     {
+      "name": "landlord",
+      "label": "Landlord or property manager's name and contact, so we can confirm pets are allowed",
+      "type": "text",
+      "samples": [
+       "Carol Deane, carol.deane@example.com",
+       "Oakview Management, leasing@example.com",
+       "Ray Soto, ray.soto@example.com",
+       "Birch Flats office, office@example.com"
+      ],
+      "when": [
+       "tenure",
+       "Rent"
+      ]
+     },
+     {
+      "name": "yard",
+      "label": "Do you have a fully fenced yard?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     },
+     {
+      "name": "household",
+      "label": "Who lives in your home? Include ages of any children.",
+      "type": "textarea",
+      "samples": [
+       "Me and my partner, no children.",
+       "Two adults and two kids, ages 7 and 10.",
+       "Just me.",
+       "Me, my mother and my son, age 14."
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Life with your new dog",
+    "fields": [
+     {
+      "name": "other_pets",
+      "label": "Do you currently have other pets?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     },
+     {
+      "name": "pet_details",
+      "label": "Tell us about them: species, age, and whether spayed or neutered",
+      "type": "textarea",
+      "samples": [
+       "One cat, 6, spayed.",
+       "Lab mix, 4, neutered male.",
+       "Two rabbits, both 2, neutered.",
+       "Senior beagle, 11, spayed."
+      ],
+      "when": [
+       "other_pets",
+       "Yes"
+      ]
+     },
+     {
+      "name": "alone",
+      "label": "How many hours a day will the dog be alone?",
+      "type": "select",
+      "options": [
+       "0-2",
+       "3-5",
+       "6-8",
+       "More than 8"
+      ]
+     },
+     {
+      "name": "why",
+      "label": "Why would you like to adopt, and what are you looking for in a companion?",
+      "type": "textarea",
+      "samples": [
+       "I want a running buddy with lots of energy.",
+       "Our kids are ready for a gentle family dog.",
+       "I work from home and would love a calm senior.",
+       "We lost our old dog last spring and have room in our hearts again."
+      ]
+     },
+     {
+      "name": "agreement",
+      "label": "I certify that my answers are true and understand that submitting does not guarantee adoption",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "parking",
+  "title": "Apply for a Residential Parking Permit",
+  "pages": [
+   {
+    "title": "Applicant",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "Name of applicant (given name and surname)",
+      "type": "text",
+      "samples": [
+       "Eleni Papadopoulos",
+       "Samuel Adeyemi",
+       "Ruby Thornton",
+       "Arjun Mehta"
+      ]
+     },
+     {
+      "name": "address",
+      "label": "Residential address within the City",
+      "type": "text",
+      "samples": [
+       "12/48 Albion Street",
+       "7 Fig Tree Lane",
+       "103 Harbour Road",
+       "5A Wattle Grove"
+      ]
+     },
+     {
+      "name": "suburb",
+      "label": "Suburb",
+      "type": "select",
+      "options": [
+       "Glebe",
+       "Newtown",
+       "Surry Hills",
+       "Paddington",
+       "Redfern"
+      ]
+     },
+     {
+      "name": "resident_type",
+      "label": "Are you the owner or a tenant?",
+      "type": "radio",
+      "options": [
+       "Owner-occupier",
+       "Tenant",
+       "Boarder or lodger"
+      ]
+     },
+     {
+      "name": "offstreet",
+      "label": "How many off-street parking spaces does the property have?",
+      "type": "select",
+      "options": [
+       "None",
+       "1",
+       "2",
+       "3 or more"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Vehicle",
+    "fields": [
+     {
+      "name": "rego",
+      "label": "Vehicle registration number",
+      "type": "text",
+      "samples": [
+       "CXT48P",
+       "BN72QL",
+       "EKM905",
+       "DPR31K"
+      ]
+     },
+     {
+      "name": "make",
+      "label": "Make and colour",
+      "type": "text",
+      "samples": [
+       "Mazda, red",
+       "Kia, white",
+       "Hyundai, silver",
+       "Volkswagen, navy"
+      ]
+     },
+     {
+      "name": "registered_to",
+      "label": "Who is the vehicle registered to?",
+      "type": "radio",
+      "options": [
+       "Me",
+       "My employer",
+       "Someone else"
+      ]
+     },
+     {
+      "name": "employer",
+      "label": "Employer's business name, as on your letter authorising private use",
+      "type": "text",
+      "samples": [
+       "Northside Plumbing Pty Ltd",
+       "Harbourview Physio",
+       "Kestrel Design Studio",
+       "Metro Electrical Services"
+      ],
+      "when": [
+       "registered_to",
+       "My employer"
+      ]
+     },
+     {
+      "name": "permit_type",
+      "label": "Permit required",
+      "type": "radio",
+      "options": [
+       "New permit",
+       "Renewal",
+       "Change of vehicle"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Contact and declaration",
+    "fields": [
+     {
+      "name": "daytime_phone",
+      "label": "Daytime telephone (10 digits including area code)",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "0295550148",
+       "0414927306",
+       "0296601853",
+       "0432118765"
+      ]
+     },
+     {
+      "name": "email",
+      "label": "Email address for correspondence",
+      "type": "text",
+      "samples": [
+       "eleni.p@example.com",
+       "s.adeyemi@example.com",
+       "ruby.thornton@example.com",
+       "arjun.mehta@example.com"
+      ]
+     },
+     {
+      "name": "delivery",
+      "label": "How would you like to receive your permit?",
+      "type": "radio",
+      "options": [
+       "Post to my residential address",
+       "Post to a different address",
+       "Collect from Customer Service"
+      ]
+     },
+     {
+      "name": "postal",
+      "label": "Postal address",
+      "type": "textarea",
+      "samples": [
+       "PO Box 214, Glebe NSW 2037",
+       "PO Box 88, Newtown NSW 2042",
+       "Care of 19 King Street, Newtown NSW 2042",
+       "Locked Bag 7, Surry Hills NSW 2010"
+      ],
+      "when": [
+       "delivery",
+       "Post to a different address"
+      ]
+     },
+     {
+      "name": "declaration",
+      "label": "I declare the information is correct and that providing false information may result in cancellation of the permit",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "moving",
+  "title": "Moving Home: Tell Us About Your Water Account",
+  "pages": [
+   {
+    "title": "Your move",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "Account holder's full name",
+      "type": "text",
+      "samples": [
+       "Nadia Kovacs",
+       "Benjamin Ashford",
+       "Fatima Noor",
+       "Owen Gallagher"
+      ]
+     },
+     {
+      "name": "move_type",
+      "label": "What would you like to do?",
+      "type": "radio",
+      "options": [
+       "Move out",
+       "Move in",
+       "Both"
+      ]
+     },
+     {
+      "name": "account",
+      "label": "Account number (10 digits, top right of your bill)",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "5501928374",
+       "5507744120",
+       "5512038896",
+       "5520917465"
+      ]
+     },
+     {
+      "name": "move_date",
+      "label": "Moving date (DD/MM/YYYY)",
+      "type": "text",
+      "samples": [
+       "15/01/2027",
+       "31/01/2027",
+       "08/02/2027",
+       "22/01/2027"
+      ]
+     },
+     {
+      "name": "role",
+      "label": "You are the",
+      "type": "radio",
+      "options": [
+       "Owner",
+       "Tenant",
+       "Managing agent"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Property and meter",
+    "fields": [
+     {
+      "name": "property",
+      "label": "Address of the property",
+      "type": "textarea",
+      "samples": [
+       "24 Banksia Avenue, Preston VIC 3072",
+       "Unit 6, 11 Rowe Street, Coburg VIC 3058",
+       "89 Station Road, Footscray VIC 3011",
+       "3 Mallee Court, Reservoir VIC 3073"
+      ]
+     },
+     {
+      "name": "property_type",
+      "label": "Property type",
+      "type": "select",
+      "options": [
+       "House",
+       "Unit or apartment",
+       "Townhouse",
+       "Commercial"
+      ]
+     },
+     {
+      "name": "meter_access",
+      "label": "Can our meter reader get to the meter freely?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No",
+       "I'm not sure"
+      ]
+     },
+     {
+      "name": "access_notes",
+      "label": "Please describe any access issues (locked gates, dogs, etc.)",
+      "type": "textarea",
+      "samples": [
+       "Side gate is padlocked; call before visiting.",
+       "Friendly but loud dog in the backyard.",
+       "Meter is in a locked basement cupboard.",
+       "Overgrown hedge covers the meter box."
+      ],
+      "when": [
+       "meter_access",
+       "No"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Your contact details",
+    "fields": [
+     {
+      "name": "email",
+      "label": "Email for your final or first bill",
+      "type": "text",
+      "samples": [
+       "nadia.kovacs@example.com",
+       "ben.ashford@example.com",
+       "fatima.noor@example.com",
+       "owen.g@example.com"
+      ]
+     },
+     {
+      "name": "phone",
+      "label": "Preferred contact number (numbers only)",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "0403918275",
+       "0398405512",
+       "0421760938",
+       "0455032189"
+      ]
+     },
+     {
+      "name": "forwarding",
+      "label": "Forwarding address",
+      "type": "text",
+      "samples": [
+       "2/17 Clarendon St, Thornbury VIC 3071",
+       "40 Myrtle Grove, Brunswick VIC 3056",
+       "8 Elm Parade, Yarraville VIC 3013",
+       "55 Kingsley Rd, Northcote VIC 3070"
+      ]
+     },
+     {
+      "name": "concession",
+      "label": "Do you hold a concession card?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     },
+     {
+      "name": "ebill",
+      "label": "Send my bills by email instead of post",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
+ }
+]

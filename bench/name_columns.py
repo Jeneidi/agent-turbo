@@ -1,5 +1,6 @@
-"""Give every form question a database column name, chosen by a model that sees only the list of questions.
-name_columns.py DATA_DIR EMPTY_DIR. Saved in columns.json, so the benchmark itself never calls this."""
+"""The parts of the form tasks that a model wrote, so that the author of the plugin did not.
+name_columns.py DATA_DIR EMPTY_DIR. First the five final multi-page forms with example answers (forms.json, Sonnet), then a database column name for
+every form question, chosen from the list of questions alone (columns.json, Haiku). Both are saved, so the benchmark itself never calls this."""
 import json, re, subprocess, sys
 from pathlib import Path
 
@@ -9,6 +10,25 @@ OUT = Path(__file__).resolve().parent / "columns.json"
 SAY = ("Another company keeps this information in its own database. For each item below, give the column name its developers would plausibly have chosen. They never saw this list or any form, "
        "so do not simply copy the words: use the short names, abbreviations and synonyms that are common in real tables. snake_case, all different. "
        "Answer with only one JSON object from the exact item text to the column name.\n\n")
+FORMS = OUT.with_name("forms.json")
+WRITE = """Write five web forms that five different real organisations could have on their sites. Every form has three or four pages with four to six questions per page.
+Do not use these kinds: job application, library card, patient intake, shipping, event registration, expense claim, rental inquiry.
+Use the wording, the order and the kinds of questions that such organisations really use. Vary them between the forms, also how the person's name and contact details are asked for.
+
+Answer with only a JSON list of five objects: {"key": one lower case word, "title": text, "pages": [{"title": text, "fields": [FIELD, ...]}]}.
+FIELD is {"name": short lower case name, unique in the form, "label": the question as shown, "type": "text" | "textarea" | "select" | "radio" | "checkbox"} and:
+- select and radio: "options": 2 to 8 texts.
+- text and textarea: "samples": four realistic, different, fictional answers in the format the label asks for (email addresses at example.com).
+- a text that must be only digits: also "digits": their exact number. Every form has one phone number like this, with "digits": 10.
+- one or two questions per form that only apply after an earlier answer on the same page: "when": [name of that select or radio, the option that shows it].
+- checkbox is one single box to tick, without options. Every form has one or two.
+The first field of every form asks for the name of a person and has the name "full_name". No file uploads, passwords or payment card numbers."""
+if not FORMS.exists():
+    r = subprocess.run(["claude", "-p", WRITE, "--model", "claude-sonnet-5-6", "--setting-sources", "", "--strict-mcp-config", "--tools", "", "--output-format", "json"],
+                       cwd=sys.argv[2], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    d = json.loads(r.stdout)
+    FORMS.write_text(json.dumps(json.loads(re.search(r"\[.*\]", d["result"], re.S)[0]), indent=1, ensure_ascii=False) + "\n")
+    sys.exit(f"wrote forms.json, listed cost ${d['total_cost_usd']:.3f}. Look at it, then run this again for the column names")
 have, cost = json.loads(OUT.read_text()) if OUT.exists() else {}, 0
 lists = {n: [f["label"] for f in webforms.fields(n, sys.argv[1]).values()] for n in webforms.PAGES}
 lists.update({n: [f["label"] for p in tasks.form_def(n)["pages"] for f in p["fields"]] for n in tasks.FORM})

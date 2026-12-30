@@ -1,5 +1,5 @@
 """Benchmark tasks: build(id, workdir, data) makes a workspace and returns the prompt, check(...) decides pass or fail."""
-import ast, collections, json, os, random, re, shutil, subprocess, sys
+import ast, collections, csv, json, os, random, re, shutil, subprocess, sys
 from pathlib import Path
 
 import webforms
@@ -12,7 +12,11 @@ SPLIT = {"dev": {"repair": ["semver", "sortedcontainers", "tomli", "semver2", "s
                  "webform": ["E11", "E12", "D12", "F11", "F12", "G13"],
                  "wizard": ["job", "library", "clinic", "shipping", "event", "expense", "rental"],
                  "ops": ["rollout1", "policy1", "rollout2"] + [f"{k}{i}" for k in ("rollout", "policy") for i in range(11, 16)]},
-         "final": {}}
+         "final": {"repair": ["funcy", "jmespath", "schema", "toolz", "pyrsistent", "idna", "tinydb", "itsdangerous", "pathspec", "webcolors"],
+                   "logs": ["Android", "Mac", "Windows", "apache_access", "nginx_access", "movies", "birdstrikes", "disasters", "airports", "github"],
+                   "webform": random.Random("agent-turbo-3-final").sample("A11 B11 B12 B14 C11 C12 C13 D11 E13 F13 G12 H11 H12".split(), 10),
+                   "wizard": ["donor", "insurance", "adoption", "parking", "moving"],
+                   "ops": [f"{k}{i}" for k in ("rollout", "policy") for i in range(21, 26)]}}
 
 
 def ids(split):
@@ -137,6 +141,8 @@ def log_specs():
     def grab(rx):
         return lambda L: [m for l in L for m in re.findall(rx, l)[:1]]
     n = lambda s: (lambda L: sum(s in l for l in L))
+    table = lambda f: (lambda L: f(list(csv.DictReader(L))))
+    films = lambda f: (lambda L: f(json.loads("\n".join(L))))
     ip = r"\d+\.\d+\.\d+\.\d+"
     return {
         "Linux": {"auth_failure_lines": ("number of lines containing 'authentication failure'", n("authentication failure")),
@@ -201,19 +207,72 @@ def log_specs():
                 "unavailable_lines": ("number of lines whose fourth field is state_change.unavailable", lambda L: sum(l.split()[3] == "state_change.unavailable" for l in L)),
                 "link_error_lines": ("number of lines containing 'Link error' (with the space, this exact case)", n("Link error")),
                 "max_temperature_lines": ("number of lines containing 'ambient=' ", n("ambient="))},
+        "Android": {"warning_lines": ("number of lines with level W (fifth field)", lambda L: sum(l.split()[4:5] == ["W"] for l in L)),
+                    "top_tag": ("the most frequent tag (the text between the fifth field and the next colon, without spaces around it)", lambda L: top(grab(r"^\S+ \S+ +\d+ +\d+ \w (.*?) *:")(L))),
+                    "distinct_locks": ("number of distinct lock numbers that follow 'acquire lock='", lambda L: len(set(grab(r"acquire lock=(\d+)")(L)))),
+                    "top_process": ("the most frequent value of the third field, as a number", lambda L: int(top(l.split()[2] for l in L)))},
+        "Mac": {"distinct_hosts": ("number of distinct host names (fourth field)", lambda L: len({l.split()[3] for l in L if re.match(r"[A-Z][a-z]{2} +\d", l)})),
+                "kernel_lines": ("number of lines whose fifth field starts with 'kernel['", lambda L: sum(l.split()[4].startswith("kernel[") for l in L if len(l.split()) > 4)),
+                "hotplug_lines": ("number of lines containing 'Thunderbolt HPD packet'", n("Thunderbolt HPD packet")),
+                "busiest_day": ("the day of July (second field, as a number) with the most lines", lambda L: int(top(l.split()[1] for l in L)))},
+        "Windows": {"csi_lines": ("number of lines whose fourth field is CSI", lambda L: sum(l.split()[3:4] == ["CSI"] for l in L)),
+                    "distinct_dates": ("number of distinct dates (first field)", lambda L: len({l.split()[0] for l in L})),
+                    "distinct_updates": ("number of distinct update numbers of the form KB followed by digits", lambda L: len(set(re.findall(r"KB\d+", "\n".join(L))))),
+                    "failed_lines": ("number of lines containing 'Failed' (this exact case)", n("Failed"))},
+        "apache_access": {"not_found": ("number of requests answered with status 404", lambda L: sum(l.split('" ')[1].split()[0] == "404" for l in L)),
+                          "top_client": ("the client address (first field) with the most requests", lambda L: top(l.split()[0] for l in L)),
+                          "bytes_sent": ("the sum of the response sizes (the number after the status, '-' counts as 0)", lambda L: sum(int(x) for x in grab(r'" \d{3} (\d+)')(L))),
+                          "top_missing_path": ("the requested path (the second word inside the first pair of quotes, as written) with the most 404 answers", lambda L: top(grab(r'"\S+ (\S+)')([l for l in L if re.search(r'" 404 ', l)]))),
+                          "busiest_hour": ("the hour of the day, 0 to 23, with the most requests over all days", lambda L: int(top(grab(r"\d{4}:(\d\d):")(L))))},
+        "nginx_access": {"distinct_clients": ("number of distinct client addresses (first field)", lambda L: len({l.split()[0] for l in L})),
+                         "partial_answers": ("number of requests answered with status 206", lambda L: sum(' 206 ' in l.split('"')[2] for l in L)),
+                         "largest_answer": ("the largest response size in bytes (the number after the status)", lambda L: max(map(int, grab(r'" \d{3} (\d+)')(L)))),
+                         "top_agent": ("the most frequent user agent (the text in the last pair of quotes)", lambda L: top(l.split('"')[-2] for l in L)),
+                         "busiest_date": ("the date with the most requests, written as in the log, for example 17/May/2015", lambda L: top(grab(r"\[([^:]+):")(L)))},
+        "movies": {"rated_8_or_more": ("number of films with an IMDB Rating of at least 8", films(lambda d: sum((m["IMDB Rating"] or 0) >= 8 for m in d))),
+                   "top_director": ("the most frequent Director that is not null", films(lambda d: top(m["Director"] for m in d if m["Director"]))),
+                   "distinct_genres": ("number of distinct values of Major Genre, without null", films(lambda d: len({m["Major Genre"] for m in d if m["Major Genre"]}))),
+                   "longest_minutes": ("the largest Running Time min", films(lambda d: max(m["Running Time min"] or 0 for m in d))),
+                   "budget_over_100m": ("number of films with a Production Budget above 100000000", films(lambda d: sum((m["Production Budget"] or 0) > 1e8 for m in d)))},
+        "birdstrikes": {"top_species": ("the most frequent Wildlife Species that does not start with 'Unknown'", table(lambda d: top(r["Wildlife Species"] for r in d if not r["Wildlife Species"].startswith("Unknown")))),
+                        "highest_cost": ("the largest 'Cost Total $', as a number", table(lambda d: max(int(r["Cost Total $"] or 0) for r in d))),
+                        "night_strikes": ("number of rows whose Time of day is Night", table(lambda d: sum(r["Time of day"] == "Night" for r in d))),
+                        "top_state": ("the most frequent Origin State", table(lambda d: top(r["Origin State"] for r in d))),
+                        "distinct_airports": ("number of distinct values of Airport Name", table(lambda d: len({r["Airport Name"] for r in d})))},
+        "disasters": {"distinct_kinds": ("number of distinct values of Entity, without 'All natural disasters'", table(lambda d: len({r["Entity"] for r in d} - {"All natural disasters"}))),
+                      "deadliest_year": ("the Year with the most Deaths in the rows of 'All natural disasters'", table(lambda d: int(max((r for r in d if r["Entity"] == "All natural disasters"), key=lambda r: int(r["Deaths"]))["Year"]))),
+                      "flood_deaths": ("the sum of Deaths over all rows whose Entity is Flood", table(lambda d: sum(int(r["Deaths"]) for r in d if r["Entity"] == "Flood"))),
+                      "deadliest_kind": ("the Entity other than 'All natural disasters' with the largest sum of Deaths", table(lambda d: max({r["Entity"] for r in d} - {"All natural disasters"}, key=lambda e: sum(int(r["Deaths"]) for r in d if r["Entity"] == e))))},
+        "airports": {"top_state": ("the state with the most airports", table(lambda d: top(r["state"] for r in d))),
+                     "northernmost": ("the iata code of the airport with the largest latitude", table(lambda d: max(d, key=lambda r: float(r["latitude"]))["iata"])),
+                     "international": ("number of airports whose name contains the word 'International'", table(lambda d: sum("International" in r["name"] for r in d))),
+                     "distinct_countries": ("number of distinct values of country", table(lambda d: len({r["country"] for r in d})))},
+        "github": {"total": ("the sum of the count column", table(lambda d: sum(int(r["count"]) for r in d))),
+                   "busiest_hour": ("the hour of the day, 0 to 23, with the largest sum of count over all days", table(lambda d: max(range(24), key=lambda h: sum(int(r["count"]) for r in d if int(r["time"][11:13]) == h)))),
+                   "busiest_date": ("the date (as written, for example 2015/01/31) with the largest sum of count", table(lambda d: max(sorted({r["time"][:10] for r in d}), key=lambda x: sum(int(r["count"]) for r in d if r["time"][:10] == x)))),
+                   "distinct_dates": ("number of distinct dates", table(lambda d: len({r["time"][:10] for r in d})))},
     }
 
 
+# files that are not Loghub samples: name -> file in the folder open
+OPEN = {"apache_access": "apache_logs", "nginx_access": "nginx_logs", "movies": "movies.json", **{n: f"{n}.csv" for n in ("birdstrikes", "disasters", "airports", "github")}}
+
+
+def log_file(name, data):
+    return Path(data) / "open" / OPEN[name] if name in OPEN else Path(data) / "loghub" / f"{name}.log"
+
+
 def log_lines(name, data):
-    return (Path(data) / "loghub" / f"{name}.log").read_text(errors="replace").splitlines()
+    return log_file(name, data).read_text(encoding="utf-8-sig", errors="replace").splitlines()
 
 
 def build_logs(name, w, data):
-    shutil.copy(Path(data) / "loghub" / f"{name}.log", w / "system.log")
+    file = OPEN.get(name, "system.log")
+    shutil.copy(log_file(name, data), w / file)
     qs = "\n".join(f"- {k}: {q}" for k, (q, _) in log_specs()[name].items())
-    return ("Investigate system.log and write answers.json, a JSON object with exactly these keys. Counts and sizes are numbers, the rest are strings. "
-            f"Fields are separated by whitespace and counted from one unless a question says otherwise.\n{qs}\n"
-            "Then write a two sentence summary of what the log shows to summary.txt.")
+    return (f"Investigate {file} and write answers.json, a JSON object with exactly these keys. Counts and sizes are numbers, the rest are strings. "
+            + ("" if file.endswith(("csv", "json")) else "Fields are separated by whitespace and counted from one unless a question says otherwise.") + f"\n{qs}\n"
+            f"Then write a two sentence summary of what the {'data' if file.endswith(('csv', 'json')) else 'log'} shows to summary.txt.")
 
 
 def check_logs(name, w, data):
@@ -266,6 +325,8 @@ FORM = {
             ("Household", [T("people", "Number of occupants"), R("pets", "Any pets?", "Yes", "No"), T("pet", "Describe your pets", when=["pets", "Yes"]), C("parking", "I need parking")]),
             ("Reference", [T("ref_name", "Previous landlord name"), T("ref_phone", "Previous landlord phone", digits=10), A("message", "Message to the landlord")])]),
 }
+# the final forms and their example answers were written by a model, see name_columns.py
+FORM.update({f["key"]: (f["title"], [(p["title"], p["fields"]) for p in f["pages"]]) for f in json.loads((HERE / "forms.json").read_text())})
 WORDS = "amber birch cedar delta ember fjord grove harbor indigo juniper kestrel lagoon meadow nectar orchid prairie quartz ridge summit tundra".split()
 
 
@@ -277,7 +338,8 @@ def form_def(name):
 def form_records(name, n=2):
     r = random.Random(f"agent-turbo-form-{name}")
     out = []
-    for _ in range(n):
+    person = r.sample(range(4), n)       # which of the four example answers, the same for all questions of a record
+    for i in range(n):
         d = {}
         for p in form_def(name)["pages"]:
             for f in p["fields"]:
@@ -288,6 +350,8 @@ def form_records(name, n=2):
                     d[k] = r.choice(f["options"])
                 elif f["type"] == "checkbox":
                     d[k] = r.choice(["yes", ""])
+                elif f.get("samples"):
+                    d[k] = f["samples"][person[i]]
                 elif f.get("digits"):
                     d[k] = "".join(r.choice("123456789") for _ in range(f["digits"]))
                 elif "YYYY" in f["label"]:
@@ -319,7 +383,7 @@ def build_wizard(name, w, data, port=0):
             v = d[f["name"]]
             if f["type"] == "checkbox":
                 v = bool(v)
-            elif f.get("digits") == 10:     # the source data has the usual punctuation, the form does not accept it
+            elif f.get("digits") == 10 and re.search("phone|mobile|reach|contact number", f["label"].lower()):     # the source data has the usual punctuation, the form does not accept it
                 v = f"({v[:3]}) {v[3:6]}-{v[6:]}"
             row[f["label"]] = None if v == "" else v
         rows.append(row)
@@ -354,11 +418,16 @@ FAULTS = {
               ("memory_mb", 64, 256, "out of memory: limit 64 MB, this version needs exactly memory_mb 256"),
               ("log_level", "verbose", "debug", "invalid log_level 'verbose', use 'debug'"),
               ("tls_cert", "/etc/tls/2025.pem", "/etc/tls/2026.pem", "certificate /etc/tls/2025.pem expired, the current one is /etc/tls/2026.pem"),
-              ("workers", 0, 4, "workers is 0, nothing can serve requests, set it to 4")]}
+              ("workers", 0, 4, "workers is 0, nothing can serve requests, set it to 4")],
+    "v3": [("queue_url", "amqp://mq-1.internal:5672", "amqps://mq-1.internal:5671", "the broker refuses plain connections since May, queue_url is now amqps://mq-1.internal:5671"),
+           ("cache_ttl_s", "15m", 900, "cache_ttl_s must be a whole number of seconds: '15m' is not one, 900 is"),
+           ("schema_version", 41, 42, "the database is at schema 42, this config says schema_version 41"),
+           ("feature_flags", "beta-search", ["beta-search"], "feature_flags must be a list, got the text 'beta-search', expected [\"beta-search\"]"),
+           ("heartbeat_s", 120, 30, "heartbeat_s 120 is more than the load balancer allows, it has to be 30")]}
 SVC = [f"{a}-{b}" for a in ("auth", "billing", "catalog", "email", "geo", "media", "orders", "search", "stock") for b in ("api", "worker", "cache", "sync")]
 
 
-def ops_split(name): return "final" if int(re.sub(r"\D", "", name)) > 9 else "dev"
+def ops_split(name): return ("dev", "final", "v3")[min(2, int(re.sub(r"\D", "", name)) // 10)]      # "final" is the final set of version 2
 
 
 def ops_plan(name):
@@ -371,12 +440,48 @@ def ops_plan(name):
 
 
 BASE = {"port": 8080, "env": "production", "db_host": "db-main.internal", "memory_mb": 512, "log_level": "info", "tls_cert": "/etc/tls/2026.pem", "workers": 8}
+BASE3 = {**BASE, "queue_url": "amqps://mq-1.internal:5671", "cache_ttl_s": 300, "schema_version": 42, "feature_flags": [], "heartbeat_s": 15}
+
+
+def drop(c, k):
+    c.pop(k, None)
+
+
+# the rules that the policies of the version 3 final set are drawn from, six each: (text, what it does to one config)
+RULES = [("image_tag is never latest. Use stable instead.", lambda s, c: c.update(image_tag="stable") if c["image_tag"] == "latest" else None),
+         ("max_replicas is at least twice min_replicas. Raise max_replicas where it is lower, to exactly twice.", lambda s, c: c.update(max_replicas=max(c["max_replicas"], 2 * c["min_replicas"]))),
+         ("memory_mb is a multiple of 128. Round other values up.", lambda s, c: c.update(memory_mb=-(-c["memory_mb"] // 128) * 128)),
+         ("tls is true in the regions eu and us. In the region lab it can stay as it is.", lambda s, c: c.update(tls=True) if c["region"] != "lab" else None),
+         ("healthcheck starts with a slash. Add it where it is missing.", lambda s, c: c.update(healthcheck="/" + c["healthcheck"].lstrip("/"))),
+         ("log_format is json. Services whose name ends in -cache are exempt and keep theirs.", lambda s, c: c.update(log_format="json") if not s.endswith("-cache") else None),
+         ("contact is an address at corp.example. Replace any other address with ops@corp.example.", lambda s, c: c.update(contact="ops@corp.example") if not c["contact"].endswith("@corp.example") else None),
+         ("canary_percent is at most 10 in the region eu and at most 25 in every other region. Lower higher values to that limit.", lambda s, c: c.update(canary_percent=min(c["canary_percent"], 10 if c["region"] == "eu" else 25))),
+         ("cpu_millicores is at least 250 and at most 2000. Move other values to the nearest limit.", lambda s, c: c.update(cpu_millicores=min(2000, max(250, c["cpu_millicores"])))),
+         ("Services in the region eu have a data_residency key with the value eu. Other services have no such key.", lambda s, c: c.update(data_residency="eu") if c["region"] == "eu" else drop(c, "data_residency")),
+         ("Services whose name ends in -worker have schedule hourly. Other services keep theirs.", lambda s, c: c.update(schedule="hourly") if s.endswith("-worker") else None),
+         ("runtime python3.9 and python3.10 are retired. Use python3.12 for both. Other runtimes stay.", lambda s, c: c.update(runtime="python3.12") if c["runtime"] in ("python3.9", "python3.10") else None)]
+
+
+def rules(name):
+    return random.Random(f"agent-turbo-{name}-rules").sample(RULES, 6)
 
 
 def policy_configs(name):
     """Returns (configs as given, configs as they must end up)."""
     r = random.Random(f"agent-turbo-{name}")
     give, want = {}, {}
+    if ops_split(name) == "v3":
+        for s in SVC[18:]:
+            c = {"service": s, "region": r.choice(["eu", "us", "lab"]), "image_tag": r.choice(["latest", "stable", "v2.4.1"]), "min_replicas": r.randint(1, 4), "max_replicas": r.randint(2, 9),
+                 "memory_mb": r.choice([256, 500, 700, 1024, 2000]), "cpu_millicores": r.choice([100, 250, 900, 2000, 4000]), "tls": r.choice([True, False]), "healthcheck": r.choice(["/health", "health", "/ready"]),
+                 "log_format": r.choice(["json", "text"]), "contact": r.choice(["ops@corp.example", "web@corp.example", "sam@mail.example"]), "canary_percent": r.choice([5, 15, 50]),
+                 "schedule": r.choice(["hourly", "daily"]), "runtime": r.choice(["python3.9", "python3.10", "python3.12", "node22"])}
+            if r.random() < .3:
+                c["data_residency"] = r.choice(["eu", "us"])
+            give[s], want[s] = dict(c), c
+            for _, change in rules(name):
+                change(s, c)
+        return give, want
     for s in SVC[:18]:
         c = {"service": s, "tier": r.choice(["gold", "silver", "bronze"]), "timeout_s": r.choice([5, 30, 90]), "retries": r.randint(0, 9),
              "log_level": r.choice(["info", "debug", "trace"]), "owner": r.choice(["team-a", "team-b", ""]), "replicas": r.randint(1, 5), "public": r.choice([True, False])}
@@ -407,6 +512,10 @@ Change nothing else. Keep each file in its own format.
 """
 
 
+def changed(a, b):
+    return sorted(k for k in {*a, *b} if a.get(k) != b.get(k))
+
+
 def dump(c, kind):
     if kind == "json":
         return json.dumps(c, indent=2) + "\n"
@@ -434,16 +543,17 @@ def kind(i): return ("json", "yaml", "env")[i % 3]
 
 def build_ops(name, w, data):
     if name.startswith("policy"):
-        (w / "POLICY.md").write_text(POLICY)
+        text = POLICY if ops_split(name) != "v3" else "# Service configuration policy\n\n" + "\n".join(f"{i}. {t}" for i, (t, _) in enumerate(rules(name), 1)) + "\n\nChange nothing else. Keep each file in its own format.\n"
+        (w / "POLICY.md").write_text(text)
         for i, (s, c) in enumerate(policy_configs(name)[0].items()):
             (w / "services" / s).mkdir(parents=True)
             (w / "services" / s / f"config.{kind(i)}").write_text(dump(c, kind(i)))
         return ("Bring every config under services/ in line with POLICY.md. The configs are JSON, YAML and env files. "
-                "Then write changes.json: a JSON object from service name to the sorted list of keys you changed or added, only for services that needed a change (keys in lower case).")
+                f"Then write changes.json: a JSON object from service name to the sorted list of keys you changed{', added or removed' if ops_split(name) == 'v3' else ' or added'}, only for services that needed a change (keys in lower case).")
     plan = ops_plan(name)
     (w / "services").mkdir()
     for s in SVC:
-        c = {"service": s, **BASE}
+        c = {"service": s, **(BASE3 if ops_split(name) == "v3" else BASE)}
         if s in plan["faults"]:
             c[plan["faults"][s]["key"]] = plan["faults"][s]["is"]
         (w / "services" / f"{s}.json").write_text(json.dumps(c, indent=2) + "\n")
@@ -468,7 +578,7 @@ def check_ops(name, w, data):
                 got = repr(e)
             if got != want[s]:
                 bad.append((s, want[s], got))
-        exp = {s: sorted(k for k in want[s] if want[s][k] != give[s].get(k)) for s in want}
+        exp = {s: changed(give[s], want[s]) for s in want}
         exp = {s: k for s, k in exp.items() if k}
         try:
             if json.loads((w / "changes.json").read_text()) != exp:
