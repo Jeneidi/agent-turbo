@@ -54,9 +54,9 @@ def pytest_runtest_protocol(item):
 
 def ours(code, root):
     """Project code that is not a test, and not a repr that pytest itself calls to explain a failure."""
-    f = code.co_filename
-    rel = os.path.relpath(f, root)
-    return (os.path.isabs(f) and not rel.startswith("..") and "site-packages" not in f and code.co_name[:1] != "<" and code.co_name != "__repr__"
+    f = os.path.realpath(code.co_filename)               # a link counts as the file it leads to
+    rel = os.path.relpath(f, os.path.realpath(root))
+    return (os.path.isabs(code.co_filename) and not rel.startswith("..") and "site-packages" not in f and code.co_name[:1] != "<" and code.co_name != "__repr__"
             and not re.search(r"(^|/)(tests?/|test_|conftest)|_test\.py$|/\.?venv/", rel))
 
 

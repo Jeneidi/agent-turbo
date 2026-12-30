@@ -48,7 +48,7 @@ What did not help on the development tasks: long working rules, a code search he
 ## What is in the plugin
 
 * [`worker`](agents/worker.md): the lean agent. Its prompt also keeps the safety rules that matter without the git instructions: no force push, no skipped hooks, no way around a denied command.
-* [`turbo-form`](bin/turbo-form): fills a web form from your JSON or CSV file, every page and every record. It stops and asks when it cannot match a question, when two columns have the same name, and when the page does not show that a record was sent. It uploads files only from the folder of your data, or from the one you name with `--files`, and without `--confirm` it says no when a page asks "are you sure?" and does not press a button that deletes or cancels something. It never prints passwords, keys and other answers whose name says that they are secret. The worker adds `--submit` only when the task says to send the form.
+* [`turbo-form`](bin/turbo-form): fills a web form from your JSON or CSV file, every page and every record. It stops and asks when it cannot match a question, when two columns have the same name, and when the page does not show that a record was sent. It uploads only the files that you name with `--upload`, and without `--confirm` it says no when a page asks "are you sure?" and does not press a button that deletes or cancels something. A final button with unusual words has to be named with `--button`. It never prints passwords, keys and other answers whose name says that they are secret. The worker adds `--submit` only when the task says to send the form.
 * [`turbo-test`](bin/turbo-test): runs pytest and prints the source of the functions most linked to the failures. In this test it did not save tokens for certain: 4% (-16% to 19%) on bug repair, against the same setup without the plugin. Like pytest, it runs the project's own code with your rights, so use it only in a project whose tests you would run yourself.
 
 ## Results
@@ -129,14 +129,14 @@ python3 bench/analyze.py bench/results/final.jsonl
 
 The third step makes real model calls, about $2 at list price. It needs macOS or Linux, `claude`, `agent-browser`, `uv` and Python 3.12. It runs code by strangers and lets a model use the shell without asking, so:
 
-* On macOS a sandbox closes your home folder and other copies of the packages to every run. Chrome runs inside it too. The runs with the model still need the network and the Keychain, because Claude Code signs in with it.
+* On macOS a sandbox closes your home folder and other copies of the packages to every run. Chrome runs inside it too. The Keychain is closed too, so Claude Code signs in with a token that you set as `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token` makes one) or `ANTHROPIC_API_KEY`. It hides that from the model's shell. The runs with the model still need the network.
 * The checks run what a model or a stranger wrote, so they have a sandbox of their own: no network, no home folder, and writes only to the folder of that run. One development issue, `ably__ably-python-161`, needs the internet for its tests and cannot be graded this way.
 * The pages of the web forms may run no script and send nothing elsewhere.
 * An issue is used only if its text, patches and packages are the ones I tested, by fingerprint.
 * On Linux nothing starts until you set `AGENT_TURBO_IN_CONTAINER=1`. Do that only in a container without your files and keys.
-* Of your environment variables a run sees only `PATH`, `HOME` and seven others like `LANG`, never your keys.
+* Of your environment variables a run sees only `PATH`, `HOME` and seven others like `LANG`, never your other keys.
 
-The runs in `final.jsonl` were made before these rules, with a sandbox that closed only the personal folders, on the repair, issue and exercise tasks. The web form runs in `forms.jsonl` were made with all of them. All final tasks still grade the same.
+The runs in `final.jsonl` were made before these rules, with a sandbox that closed only the personal folders, on the repair, issue and exercise tasks. The web form runs in `forms.jsonl` were made with all of them but one: the Keychain was still open. All final tasks still grade the same.
 
 Tests: `python3 -B -m unittest discover -s tests -v`. They call no model.
 

@@ -101,6 +101,18 @@ def inside(root, name):
     return p
 
 
+def take(src, dst, ignore=None):
+    """Copy a published file or folder. A link that leads out of it is an error, because it would bring in a file of yours."""
+    src, dst = Path(src), Path(dst)
+    top = src.resolve()
+    if src.is_symlink() or any(p.is_symlink() and not p.resolve().is_relative_to(top) for p in src.rglob("*")):
+        raise ValueError(f"unsafe link in the published data: {src}")
+    if src.is_dir():
+        return shutil.copytree(src, dst, dirs_exist_ok=True, symlinks=True, ignore=ignore)
+    dst.unlink(missing_ok=True)                 # never write through what is there
+    return shutil.copy(src, dst, follow_symlinks=False)
+
+
 def jail(box, *more, read=()):
     """macOS sandbox: this code comes from strangers or from a model, so it gets no network and writes only to its own folder."""
     if CLOSED or not need_a_sandbox():
@@ -144,7 +156,7 @@ def with_tests(iid, src, dst, data):
         new.unlink(missing_ok=True)
         if old.exists():
             new.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(old, new)
+            take(old, new)
     apply(r["test_patch"], dst)
 
 

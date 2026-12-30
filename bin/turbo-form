@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fill a web form in one call, with a real browser (needs agent-browser on PATH). One page or many, one record or many.
 
-turbo-form DATA --url URL [--submit] [--map JSON] [--ignore KEY,KEY] [--resume N | --start N] [--button TEXT] [--files DIR] [--confirm]
+turbo-form DATA --url URL [--submit] [--map JSON] [--ignore KEY,KEY] [--resume N | --start N] [--button TEXT] [--upload FILE] [--confirm]
 
 DATA      a JSON object, a list of objects, or a CSV file. "-" reads JSON from stdin. Each record fills the form once.
           Keys may be the questions on the page, the page's own field names, or your own column names.
@@ -12,12 +12,11 @@ DATA      a JSON object, a list of objects, or a CSV file. "-" reads JSON from s
 --ignore  keys that do not belong in this form. Remembered for this form.
 --resume  continue with record N on the page that is open now. Earlier records are left alone.
 --start   open the form again for record N. Earlier records are left alone.
---button  the text of the final button, when it cannot be told from the page.
+--button  the text of the final button, when it cannot be told from the page or is not one of the usual words for sending.
 --confirm the user wants something deleted, removed or cancelled: press such a button, and answer yes when the page asks
           "are you sure?" in a dialog. Without it such a button is not pressed, the answer is no, and the question is shown.
---files   the folder that files to upload may come from. Without it: the folder of DATA, or the current one for stdin.
-          Hidden files and folders are never uploaded. Give another folder only if the user named the file, not because
-          the data asks for it.
+--upload  a file that may be uploaded, once for each file. Without it nothing is uploaded, also when the data names a file.
+          Give it only for files that the user wants to send, not because the data asks for it.
 
 It stops, and says everything that is wrong on that page at once, when a question has no answer or an answer does not
 fit. Anything it was not sure about, such as a key matched by similar name, is shown once before the final button is
@@ -27,7 +26,7 @@ is mapped or ignored. Two keys or columns with the same name are refused. After 
 page still shows the same form, because the record may not have been saved.
 Exit code: 0 all done, 2 unusable input, 3 stopped.
 """
-import argparse, csv, datetime, hashlib, io, itertools, json, os, re, subprocess, sys, tempfile, time
+import argparse, csv, datetime, hashlib, html, io, itertools, json, os, re, shlex, subprocess, sys, tempfile, time
 from pathlib import Path
 
 SCAN = r"""(()=>{const vis=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!='hidden'};
@@ -59,8 +58,8 @@ if(op=='select'){const o=[...e.options].find(o=>o.value===v);if(o)o.selected=tru
 else Object.getOwnPropertyDescriptor(e.tagName=='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set.call(e,v);
 e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));e.dispatchEvent(new FocusEvent('blur'));e.dispatchEvent(new FocusEvent('focusout',{bubbles:true}))}return 1})"""
 GO = re.compile(r"^(start|begin|next|continue|save (and|&) continue|proceed|review)\b", re.I)
-END = re.compile(r"^(submit|send|finish|confirm|complete|apply|register|book|place|sign up|enroll|request)\b", re.I)
-RISKY = re.compile(r"\b(delet|remove\b|eras|wip(e|ing)\b|destroy|cancel|clos(e|ing)\b.*\baccount|deactivat|unsubscrib|revok|terminat|withdraw)", re.I)
+END = re.compile(r"^(submit|send|finish|confirm|complete|apply|register|book|place|sign up|enroll|request|save|create|add|join|order|update|ok|yes)\b", re.I)
+RISKY = re.compile(r"\b(delet|remove\b|eras|wip(e|ing)\b|destroy|cancel|clos(e|ing)\b.*\baccount|deactivat|disabl|unsubscrib|revok|terminat|withdraw|purg|clear\b|discard|archiv|reset|drop\b|empty\b|void\b|trash|overwrit|uninstall|format\b)", re.I)
 SMALL = {"the", "a", "an", "of", "your", "you", "to", "do", "is", "are", "have", "in", "for", "and", "or", "i", "my", "any", "at", "on", "this", "that", "will", "be", "we", "if", "please", "enter"}
 SAME = {"dob": "date birth", "tel": "phone", "telephone": "phone", "mobile": "phone", "mail": "email", "postcode": "zip", "postal": "zip", "qty": "quantity", "num": "number", "no": "number",
         "nr": "number", "addr": "address", "org": "organization", "desc": "description", "fname": "first name", "mname": "middle name", "lname": "last name", "surname": "last name", "dt": "date", "nm": "name"}
@@ -81,8 +80,11 @@ def private(name):
 def clean(s, hide=()):
     """Text from pages and files without control characters, which could steer the terminal, and without the values to hide."""
     s = str(s)
-    for v in sorted({y for x in hide for y in (str(x), repr(str(x))[1:-1], json.dumps(str(x))[1:-1], re.sub(r"\D", "", str(x)) if len(re.sub(r"\D", "", str(x))) > 3 else "") if y.strip()}, key=len, reverse=True):
-        s = re.sub(rf"(?<!\w){re.escape(v)}(?!\w)", "(hidden)", s)
+    forms = lambda x: (x, repr(x)[1:-1], json.dumps(x)[1:-1], html.escape(x), re.sub(r"\D", "", x) if len(re.sub(r"\D", "", x)) > 3 else "")
+    for v in sorted({y for x in hide for y in forms(str(x)) if y.strip()}, key=len, reverse=True):
+        # any letter may be written as in a web address, %41 for A
+        rx = "".join("(?:" + "|".join([re.escape(c), "".join(f"%{b:02x}" for b in c.encode("utf-8", "replace")), *([r"\+"] if c == " " else [])]) + ")" for c in v)
+        s = re.sub(rx if len(v) > 2 else rf"(?<!\w)(?:{rx})(?!\w)", "(hidden)", s, flags=re.I)
     return "".join(c if c.isprintable() or c in "\n\t" else ascii(c)[1:-1] for c in str(s))
 
 
@@ -216,9 +218,11 @@ class Form:
 
     def __init__(self, a):
         self.a, self.submit, self.secret, self.all = a, a.submit, set(), []
-        self.files = Path(a.files or ("." if a.data == "-" else Path(a.data).parent)).resolve()
+        self.uploads = {Path(x).resolve() for x in a.upload}
         d = Path(tempfile.gettempdir()) / f"agent-turbo-{os.getuid() if hasattr(os, 'getuid') else 'u'}"
         d.mkdir(mode=0o700, exist_ok=True)
+        if d.is_symlink() or hasattr(os, "getuid") and (d.stat().st_uid != os.getuid() or d.stat().st_mode & 0o077):
+            sys.exit(f"{d} is not a private folder of yours, remove it")
         self.file = d / (hashlib.sha256(os.environ.get("AGENT_BROWSER_SESSION", "").encode()).hexdigest()[:16] + ".form.json")
         old = json.loads(self.file.read_text()) if self.file.exists() and time.time() - self.file.stat().st_mtime < 86400 else {}
         if a.url and old.get("url") != a.url:
@@ -293,7 +297,7 @@ class Form:
         return kind == "password" or private(ask) or any(ask in asks for k, asks in self.used.items() if k in self.secret)
 
     def hide(self):
-        return [x for k in self.secret for v in self.values(k) for x in (v if isinstance(v, list) else [v]) if norm(x) not in YES | NO]
+        return [x for k in self.secret for v in self.values(k) for x in (v if isinstance(v, list) else [v]) if not isinstance(x, bool)]
 
     def values(self, k):
         return [v for r in self.all for n, v in r.items() if norm(n) == k and not empty(v)]
@@ -374,8 +378,8 @@ class Form:
                     if not Path(str(v)).is_file():
                         raise ValueError(f"{ask!r} needs a file, {v!r} is not one, give \"\" to leave it empty")
                     path = Path(str(v)).resolve()       # links count as the file they lead to
-                    if not path.is_relative_to(self.files) or any(x.startswith(".") for x in path.relative_to(self.files).parts):
-                        raise ValueError(f"{ask!r}: {v!r} is hidden or not in {str(self.files)!r}, so it is not uploaded. If the user named this file, allow its folder with --files")
+                    if path not in self.uploads:
+                        raise ValueError(f"{ask!r}: {v!r} is not uploaded without --upload {shlex.quote(str(path))}. Add that only if the user wants this file sent")
                     if not f["value"]:
                         files.append((f["i"], str(path)))
                 else:
@@ -460,6 +464,8 @@ class Form:
                 if not self.submit:
                     return f"READY, not sent. The next button is {end[0]['text']!r}.{self.told(self.notes)}\n{self.shows(page)}"
             button = end[0] if final else nxt[-1]
+            if final and not (self.a.button or self.a.confirm or END.match(button["text"]) or RISKY.search(button["text"])):
+                raise Stop(f"Not pressed. The final button is {button['text']!r}, which is not a usual word for sending. Add --button {shlex.quote(button['text'])} only if the user wants it pressed.")
             self.save()
             if RISKY.search(button["text"]) and not self.a.confirm:
                 raise Stop(f"Not pressed. The next button is {button['text']!r}, which may delete or cancel something. Add --confirm only if the user wants this.")
@@ -573,7 +579,7 @@ def main():
     p.add_argument("--resume", type=int, default=0)
     p.add_argument("--start", type=int, default=1)
     p.add_argument("--button")
-    p.add_argument("--files")
+    p.add_argument("--upload", action="append", default=[])
     p.add_argument("--confirm", action="store_true")
     a = p.parse_args()
     try:

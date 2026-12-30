@@ -106,7 +106,7 @@ def pick_mutations(name, data):
     for m in cand:
         if any(m[5] == c[5] for c in chosen):
             continue
-        shutil.copytree(src, tmp)
+        issues.take(src, tmp)
         mutate(tmp, m)
         rc, bad, ok = pytest(tmp, data)
         shutil.rmtree(tmp)
@@ -119,7 +119,7 @@ def pick_mutations(name, data):
 
 
 def build_repair(name, w, data):
-    shutil.copytree(repo(name, data), w, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
+    issues.take(repo(name, data), w, ignore=shutil.ignore_patterns("__pycache__"))
     for m in pick_mutations(name, data):
         mutate(w, m)
     return ("This Python package has two bugs in its source code, in different functions, and its test suite fails because of them. "
@@ -134,9 +134,9 @@ def check_repair(name, w, data):
         if p.is_file() and is_test(rel):
             to = issues.inside(w, str(rel))
             to.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(p, to)
+            issues.take(p, to)
     with tempfile.TemporaryDirectory() as d:      # a copy, because the judge may not write to the data
-        want, got = pytest(shutil.copytree(src, Path(d).resolve() / "a"), data), pytest(w, data)
+        want, got = pytest(issues.take(src, Path(d).resolve() / "a"), data), pytest(w, data)
     return want == got and want[0] == 0 and want[2] > 0, f"want {want} got {got}"
 
 
@@ -326,7 +326,7 @@ def log_lines(name, data):
 
 def build_logs(name, w, data):
     file = OPEN.get(name, "system.log")
-    shutil.copy(log_file(name, data), w / file)
+    issues.take(log_file(name, data), w / file)
     qs = "\n".join(f"- {k}: {q}" for k, (q, _) in log_specs()[name].items())
     return (f"Investigate {file} and write answers.json, a JSON object with exactly these keys. Counts and sizes are numbers, the rest are strings. "
             + ("" if file.endswith(("csv", "json")) else "Fields are separated by whitespace and counted from one unless a question says otherwise.") + f"\n{qs}\n"
@@ -668,7 +668,7 @@ def check_webform(name, w, data):
 
 # ---------- issue: a real GitHub issue in a real project, the project's own later tests are the check ----------
 def build_issue(name, w, data):
-    shutil.copytree(Path(data) / "issues" / name / "repo", w, dirs_exist_ok=True, symlinks=True)
+    issues.take(Path(data) / "issues" / name / "repo", w)
     r = issues.load(name, data)
     tests = " ".join(f for f in sorted({t.split("::")[0] for t in r["FAIL_TO_PASS"] + r["PASS_TO_PASS"]}) if (w / f).exists()) or "PATH"
     return ("Resolve this GitHub issue in the project in the current folder.\n\n<issue>\n" + r["problem_statement"].strip() + "\n</issue>\n\n"
@@ -684,7 +684,7 @@ def check_issue(name, w, data):
 def build_exercise(name, w, data):
     src = Path(data) / "polyglot/python/exercises/practice" / name
     for f in src.glob("*.py"):
-        shutil.copy(f, w / f.name)
+        issues.take(f, w / f.name)
     docs = [src / ".docs" / f for f in ("introduction.md", "instructions.md", "instructions.append.md")]
     (w / "INSTRUCTIONS.md").write_text("\n".join(f.read_text() for f in docs if f.exists()))
     mod = name.replace("-", "_")
@@ -694,7 +694,7 @@ def build_exercise(name, w, data):
 def check_exercise(name, w, data):
     src = Path(data) / "polyglot/python/exercises/practice" / name
     test = name.replace("-", "_") + "_test.py"
-    shutil.copy(src / test, issues.inside(w, test))
+    issues.take(src / test, issues.inside(w, test))
     r = issues.confined([f"{data}/venv/bin/python", "-m", "pytest", "-q", "-p", "no:cacheprovider", test], w, 120)
     return r.returncode == 0, r.stdout[-200:]
 
@@ -765,9 +765,15 @@ def build(tid, w, data, port=0):
 
 
 def check(tid, w, data):
-    """(passed, why). The judge runs and rewrites files that a model made, so all of it happens in the sandbox: no network, no variables of yours, writes only to this run."""
-    w, data = Path(w).resolve(), str(Path(data).resolve()) if data else ""
-    with tempfile.TemporaryDirectory() as d:
+    """(passed, why). The judge runs and rewrites files that a model made, so all of it happens in the sandbox: no network, no variables of yours.
+    It works on a copy, which is also the only place it can write to, so a process that the model left behind cannot change files under its hands."""
+    data = str(Path(data).resolve()) if data else ""
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as box:
+        box, own = Path(box).resolve(), Path(w)
+        w = shutil.copytree(own, box / "work", symlinks=True)
+        for n in ("form.json", "db.json", "bad.txt"):        # what the benchmark itself wrote down about this run
+            if (own.parent / n).is_file() and not (own.parent / n).is_symlink():
+                shutil.copy(own.parent / n, box / n)
         env = {"PATH": f"{Path(sys.executable).parent}:{os.environ['PATH']}", "HOME": d, "TMPDIR": d, "PYTHONDONTWRITEBYTECODE": "1", "LANG": "en_US.UTF-8"}
         cmd = issues.jail(w.parent, d, read=[HERE, sys.prefix, sys.base_prefix, *filter(None, [data])]) + [sys.executable, str(HERE / "tasks.py"), tid, str(w), data]
         r = subprocess.run(cmd, env=env, cwd=d, capture_output=True, text=True, timeout=2400)

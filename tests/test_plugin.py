@@ -112,6 +112,19 @@ class SandboxTests(unittest.TestCase):
                 self.assertIn("not permitted", why)
             self.assertFalse(out.exists())
 
+    def test_a_link_in_the_published_data_brings_in_no_file_of_yours(self):
+        import issues
+        with tempfile.TemporaryDirectory() as d:
+            src, dst = Path(d, "src"), Path(d, "dst")
+            src.mkdir(); (src / "a").write_text("a"); (src / "b").symlink_to("a"); Path(d, "mine").write_text("mine")
+            issues.take(src, dst)
+            self.assertEqual((dst / "b").read_text(), "a")
+            (src / "c").symlink_to(Path(d, "mine"))
+            for bad in (src, src / "c"):
+                with self.assertRaisesRegex(ValueError, "unsafe link"):
+                    issues.take(bad, Path(d, "dst2"))
+            self.assertFalse(Path(d, "dst2").exists())
+
     def test_the_judge_does_not_write_through_a_link(self):
         import everyday
         with tempfile.TemporaryDirectory() as d:
@@ -132,10 +145,11 @@ class SandboxTests(unittest.TestCase):
             (box / "work").mkdir(parents=True); (d / "s").mkdir(); (d / "data").mkdir(); Path(mine, "key").write_text("s3cret")
             for sockets in ("", str(d / "s")):
                 p = ["/usr/bin/sandbox-exec", "-p", run.shut_out(str(d / "data"), d / "root", box, d / "venv", "", sockets)]
-                r = subprocess.run([*p, "/bin/sh", "-c", f"cat {mine}/key; echo x > {mine}/new; ln -s {mine}/key {box}/db.json; echo ok > {box}/work/a; open -g -a Calculator"], capture_output=True, text=True)
+                r = subprocess.run([*p, "/bin/sh", "-c", f"cat {mine}/key; security find-generic-password -s x; echo x > {mine}/new; ln -s {mine}/key {box}/db.json; echo ok > {box}/work/a; open -g -a Calculator"], capture_output=True, text=True)
                 self.assertNotIn("s3cret", r.stdout)
                 self.assertEqual((Path(mine, "new").exists(), (box / "db.json").is_symlink(), (box / "work/a").exists()), (False, False, True))
                 self.assertNotEqual(r.returncode, 0)
+                self.assertIn("parameters passed to a function were not valid", r.stderr)       # no Keychain answers
 
     def test_published_paths_cannot_leave_the_folder(self):
         import issues
@@ -299,9 +313,14 @@ class FormRuleTests(unittest.TestCase):
         page = {"text": "", "fields": [{"ask": "PIN", "type": "text", "pick": False, "value": "TOPSECRET 12", "shown": "TOPSECRET 12", "checked": False}]}
         self.assertNotIn("TOPSECRET", form.shows(page))
         self.assertEqual(self.m.clean("You typed 'TOPSECRET 12'.", form.hide()), "You typed '(hidden)'.")
+        for value, shown in (("BLUE HORSE", "x" + "blue+Horse" + "y"), ("a b&c", "a%20b%26c"), ("a b&c", "%61%20b&amp;c"), ("yes", "Password: yes"), ("abc", "xabcx")):
+            out = self.m.clean(shown, self.plan({"password": value}, {"label": "Password"})[0].hide())
+            self.assertIn("(hidden)", out)
+            self.assertNotIn(value.split()[0].lower() if len(value) > 5 else value, out.lower())
+        self.assertEqual(self.m.clean("[1/12] ok 1", ["1"]), "[(hidden)/12] ok (hidden)")
 
     def test_buttons_that_delete_need_a_yes_from_the_user(self):
-        for text in ("Confirm deletion", "Delete account", "Cancel my booking", "Close account", "Remove"):
+        for text in ("Confirm deletion", "Delete account", "Cancel my booking", "Close account", "Remove", "Purge records", "Clear all", "Discard", "Archive", "Reset", "Drop table"):
             self.assertTrue(self.m.RISKY.search(text), text)
         for text in ("Submit", "Send request", "Book the removal van", "Confirm", "Review and close"):
             self.assertFalse(self.m.RISKY.search(text), text)
@@ -333,18 +352,18 @@ class FormRuleTests(unittest.TestCase):
                 (d / x).parent.mkdir(parents=True, exist_ok=True)
                 (d / x).write_text("x")
             (d / "in/link.pdf").symlink_to(d / "secret.txt")
-            def files(name, folder=None):
+            def files(name, *allowed):
                 form = self.m.Form.__new__(self.m.Form)
                 form.a = argparse.Namespace(map={}, ignore=[])
-                form.files, form.known = folder or d / "in", {"map": {}, "ignore": [], "shown": [], "used": {}, "digits": []}
+                form.uploads, form.known = {(d / x).resolve() for x in allowed}, {"map": {}, "ignore": [], "shown": [], "used": {}, "digits": []}
                 form.start({"CV": str(d / name)}, False, [{"CV": str(d / name)}])
                 f = {"i": 0, "type": "file", "label": "CV", "ask": "CV", "name": "", "group": "", "pick": False, "value": "", "shown": "", "checked": False, "required": False, "bad": "", "max": -1, "options": []}
                 _, got, wrong = form.plan({"fields": [f]})
                 return bool(got) and not wrong
-            self.assertEqual([files(x) for x in ("in/cv.pdf", "in/sub/a.pdf", "in/.env", "in/.ssh/key", "secret.txt", "in/../secret.txt", "in/link.pdf")], [True, True] + [False] * 5)
-            self.assertTrue(files("secret.txt", d))
+            self.assertEqual([files(x) for x in ("in/cv.pdf", "in/.env", "secret.txt")], [False] * 3)
+            self.assertEqual([files(x, "in/cv.pdf") for x in ("in/cv.pdf", "in/sub/a.pdf", "in/link.pdf", "in/../secret.txt")], [True] + [False] * 3)
         r = subprocess.run([ROOT / "bin/turbo-form", "--help"], capture_output=True, text=True)
-        self.assertIn("--files", r.stdout)
+        self.assertIn("--upload", r.stdout)
 
     def test_dates_times_and_numbers_get_the_form_the_browser_wants(self):
         for kind, given, want in (("date", "1951/09/28", "1951-09-28"), ("date", "Feb 1, 2027", "2027-02-01"), ("date", "28/09/1951", "1951-09-28"), ("time", "6:30 PM", "18:30"), ("time", "12:05 am", "00:05")):
@@ -422,6 +441,11 @@ class FormBrowserTests(unittest.TestCase):
         out = self.form({"Name": "Ada"}, "--url", (self.box / "p.html").as_uri(), "--submit")
         self.assertIn("Not pressed. The next button is 'Confirm deletion'", out)
         self.assertIn("SUBMITTED. Result page: Gone", self.form({"Name": "Ada"}, "--submit", "--resume", "1", "--confirm"))
+
+    def test_a_final_button_with_unusual_words_needs_its_name(self):
+        (self.box / "p.html").write_text("""<title>t</title><main><form onsubmit="event.preventDefault();document.querySelector('main').innerHTML='Gone'"><label>Name<input name=n></label><button>Launch it</button></form></main>""")
+        self.assertIn("Not pressed. The final button is 'Launch it'", self.form({"Name": "Ada"}, "--url", (self.box / "p.html").as_uri(), "--submit"))
+        self.assertIn("SUBMITTED. Result page: Gone", self.form({"Name": "Ada"}, "--submit", "--resume", "1", "--button", "Launch it"))
 
     def test_a_button_on_the_edge_of_the_window_is_pressed(self):
         (self.box / "p.html").write_text("""<title>t</title><main><form onsubmit="event.preventDefault();document.querySelector('main').innerHTML='Saved'"><label>Name<input name=n></label>

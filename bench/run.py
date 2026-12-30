@@ -19,6 +19,7 @@ NO_GIT = ["--settings", '{"includeGitInstructions": false}']
 ARMS = {"none": [], "short": ["--system-prompt", SHORT, "--tools", "Bash,Read,Edit,Write"], "strip": ["--system-prompt", SHORT, "--tools", "Bash", *NO_GIT],
         "v5": ["--plugin-dir", str(HERE.parent), *LEAN, *NO_GIT], "installed": ["--plugin-dir", str(HERE.parent)]}
 KEEP = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TERM")       # all that a run gets to see of your variables
+LOGIN = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")       # one of these signs Claude Code in. It hides them from the shell of the model
 CLAUDE, BROWSER = shutil.which("claude"), shutil.which("agent-browser")       # looked up now, before a task puts its own packages first on the PATH
 LIMIT = 600  # seconds per run, the same for every arm; most runs take under 60
 
@@ -28,14 +29,16 @@ RUNNERS = ("stream.jsonl", "why.txt", "form.json", "db.json", "browser.json", "b
 
 def shut_out(data, root, box, venv, v4, sockets=""):
     """macOS sandbox profile for every run: no other copy of the package can be read, so a diff cannot give the answer away.
-    Code, issues and pages come from strangers, so the whole home folder is closed too, for reading and writing. Only the Keychain stays open: Claude Code signs in with it.
+    Code, issues and pages come from strangers, so the whole home folder is closed too, for reading and writing. The Keychain is closed as well: Claude Code signs in with the one token it is given.
     A run with a browser has Chrome inside this sandbox as well, and may read only the browser's own program files."""
     home = Path.home()
     chrome = sockets and f' (subpath "{home}/.agent-browser/browsers") (subpath "{Path(os.path.realpath(BROWSER)).parent}")'
     return f'''(version 1)(allow default)(deny lsopen)(deny appleevent-send)(deny job-creation)
+(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc") (global-name "com.apple.secd"))
 (deny file-write* (subpath "{home}") (subpath "{data}"))
+(deny file-read* (subpath "/Library/Keychains"))
 (deny file-read* (subpath "{home}"))
-(allow file-read* (literal "{os.path.realpath(CLAUDE)}") (subpath "{home}/Library/Keychains") (subpath "{home}/.local/share/uv/python") (subpath "{HERE.parent}"){v4 and f' (subpath "{v4}")'}{chrome})
+(allow file-read* (literal "{os.path.realpath(CLAUDE)}") (subpath "{home}/.local/share/uv/python") (subpath "{HERE.parent}"){v4 and f' (subpath "{v4}")'}{chrome})
 (deny file-read* (regex #"/site-packages/") (subpath "{data}") (subpath "{HERE}") (subpath "{root}"))
 (allow file-read-metadata)
 (allow file-read* (subpath "{box}") (subpath "{venv}") (subpath "{venv.resolve()}"))
@@ -84,6 +87,7 @@ def one(a, tid, arm, rep, root):
     box.mkdir(parents=True)
     w, site = box / "work", None
     env = {k: os.environ[k] for k in KEEP if k in os.environ}
+    env.update(next({k: os.environ[k]} for k in LOGIN if os.environ.get(k)), CLAUDE_CODE_SUBPROCESS_ENV_SCRUB="1")
     fam, name = tid.split("/")
     venv = Path(a.data) / "issues" / name / "venv" if fam == "issue" else Path(a.data) / "venv"
     env["PATH"] = f"{venv}/bin:{env['PATH']}"
@@ -162,6 +166,8 @@ def main():
     p.add_argument("--jobs", type=int, default=4, help="runs at the same time")
     p.add_argument("--cap", type=float, default=30, help="stop when the listed cost in the output file passes this")
     a = p.parse_args()
+    if not any(os.environ.get(k) for k in LOGIN):
+        raise SystemExit(f"Set {LOGIN[0]} (make one with: claude setup-token) or {LOGIN[1]}. The runs cannot read your Keychain, so Claude Code needs one of them to sign in.")
     a.data = str(Path(a.data).resolve())
     root = Path(a.work).resolve()
     root.mkdir(parents=True, exist_ok=True)

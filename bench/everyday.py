@@ -16,7 +16,9 @@ def put(w, d):
     for k, v in d.items():
         p = issues.inside(w, k)       # a model may have left a link here
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(v)
+        p.unlink(missing_ok=True)
+        with os.fdopen(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644), "w") as f:
+            f.write(v)
 
 
 # ---- feature
@@ -48,7 +50,7 @@ for f,a in ((merge,[(3,1)]),(parse,'1-'),(parse,'a-b')):
 
 # ---- rename
 def build_rename(w, data):
-    shutil.copytree(Path(data) / "repos/funcy", w, dirs_exist_ok=True)
+    issues.take(Path(data) / "repos/funcy", w)
     return ("In this package the public function `walk_values` in funcy/colls.py gets a better name: `map_values`. Rename it everywhere in the package, its tests and its docs, and keep `walk_values` as an alias in funcy/colls.py that still works and is still exported "
             "and calls warnings.warn with DeprecationWarning. `from funcy import map_values` must work. The test suite (python -m pytest -q) must pass. Add a line about the rename at the top of CHANGELOG.")
 
@@ -286,7 +288,7 @@ FACTS = {"cache_default": 10, "cache_class": "LRUCache", "evict": "oldest used",
 
 
 def build_explain(w, data):
-    shutil.copytree(Path(data) / "repos/tinydb", w, dirs_exist_ok=True)
+    issues.take(Path(data) / "repos/tinydb", w)
     return ("Read this Python package (tinydb) and write answers.json with these keys. cache_default: the default number of cached queries per table. cache_class: the class that implements the query cache. evict: when the cache is full, which entry goes, 'oldest used' or 'newest used'. "
             "default_storage: the class name of the storage used when none is given. default_table: the name of the default table. write_cache_size: after how many writes CachingMiddleware flushes. missing_table_id_first: the first document id in a new empty table, as a number. "
             "upsert_no_match: what upsert does when nothing matches and the document has no doc_id: 'insert', 'error' or 'nothing'. frozen: the name of the function that makes query values hashable.")

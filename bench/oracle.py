@@ -1,6 +1,6 @@
 """Prove every task is solvable and every check is strict: the untouched workspace must fail and a scripted correct answer must pass.
 oracle.py DATA_DIR [dev|final]"""
-import json, shutil, subprocess, sys, tempfile, time
+import json, subprocess, sys, tempfile, time
 from pathlib import Path
 
 import issues, tasks, webforms
@@ -29,7 +29,7 @@ for tid in tasks.ids("dev") + tasks.ids("final") if len(sys.argv) < 3 else tasks
         elif fam == "issue":
             issues.apply(issues.load(name, data)["patch"], w)
         elif fam == "exercise":
-            shutil.copy(Path(data) / "polyglot/python/exercises/practice" / name / ".meta/example.py", w / f"{name.replace('-', '_')}.py")
+            issues.take(Path(data) / "polyglot/python/exercises/practice" / name / ".meta/example.py", w / f"{name.replace('-', '_')}.py")
         elif fam == "deploy":
             faults = tasks.deploy_plan(name)["faults"]
             for u, f in faults.items():

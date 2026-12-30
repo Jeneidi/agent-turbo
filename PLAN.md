@@ -88,4 +88,5 @@ What came out, all rows in `bench/results/installed.jsonl` and `dev-forms.jsonl`
 A fourth review of the code, before 5.0.1 was published, led to these changes:
 
 * Two sentences of the worker's prompt changed for safety: run a project's tests only where the task has you run them, and send a form only when the task says so. The wording for forms was picked from three on six development forms, two runs each: 9 of 12 runs used `turbo-form`, against 6 with the old wording and 0 with the first try. The main numbers were not measured again with it.
+* A fifth review closed the Keychain to the runs too, so they sign in with a token now. No model has run with that last rule yet: only a wrong token was tried, and it was refused as it should be.
 * The web forms were measured again on the six final forms with this prompt, three runs per form and setup, all in the closed sandbox (`bench/results/forms.jsonl`). It was written down here after the runs. The reason was that the saving of 49% against `strip`, from one run per form, did not repeat in a first look at six runs. Result: -2% (-16% to 11%). The old claim is withdrawn.
