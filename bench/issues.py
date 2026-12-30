@@ -16,15 +16,23 @@ def get(url, tries=6):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "agent-turbo-bench"}), timeout=90) as r:
                 return r.read()
-        except OSError:
+        except OSError as e:
             if i == tries - 1:
                 raise
-            time.sleep(4 * (i + 1))
+            time.sleep(75 if getattr(e, "code", 0) == 429 else 4 * (i + 1))      # 429: too many requests
 
 
-def row(iid):
-    q = urllib.parse.urlencode({"dataset": "nebius/SWE-rebench", "config": "default", "split": "filtered", "where": f"\"instance_id\"='{iid}'"})
-    return json.loads(get(API + q))["rows"][0]["row"]
+def rows(ids):
+    """The dataset rows, eight per request, because the server limits how often one may ask."""
+    assert all(re.fullmatch(r"[\w.-]+", i) for i in ids)
+    # by project and number: the server answers some full ids, such as scipp__plopp-445, with an error
+    one = lambda i: "\"repo\"='{}' AND \"instance_id\" LIKE '%-{}'".format(i.rsplit("-", 1)[0].replace("__", "/", 1), i.rsplit("-", 1)[1])
+    out = {}
+    for k in range(0, len(ids), 8):
+        q = urllib.parse.urlencode({"dataset": "nebius/SWE-rebench", "config": "default", "split": "filtered", "length": 100, "where": " OR ".join(map(one, ids[k:k + 8]))})
+        out.update({r["row"]["instance_id"]: r["row"] for r in json.loads(get(API + q))["rows"]})
+        time.sleep(15 if k + 8 < len(ids) else 0)
+    return out
 
 
 def pins(r):
@@ -34,13 +42,12 @@ def pins(r):
     return [l for l in lines if re.match(r"[\w.\[\]-]+(==|$)", l) and l.split("==")[0].lower().replace("_", "-") not in (name, "pip", "setuptools", "wheel")] + ["setuptools==80.9.0"] * (r["instance_id"] in OLD_SETUPTOOLS)
 
 
-def prepare(iid, data, r=None):
+def prepare(iid, data, r):
     home = Path(data) / "issues" / iid
     if (home / "ready").exists():
         return home
     shutil.rmtree(home, ignore_errors=True)
     home.mkdir(parents=True)
-    r = r or row(iid)
     assert re.fullmatch(r"[\w.-]+/[\w.-]+", r["repo"]) and re.fullmatch(r"[0-9a-f]{40}", r["base_commit"])
     (home / "repo.tgz").write_bytes(get(f"https://codeload.github.com/{r['repo']}/tar.gz/{r['base_commit']}"))
     with tarfile.open(home / "repo.tgz") as t:
@@ -139,8 +146,10 @@ def check(iid, w, data):
 
 if __name__ == "__main__":
     known = json.loads((HERE / "issues.json").read_text())
-    for i in sys.argv[2:] or known["ids"]:
-        prepare(i, sys.argv[1])
-        if i not in known["tests"]:              # the final tasks have a fixed list of tests, the others get one from this machine
+    ids = sys.argv[2:] or known["ids"]
+    new = rows([i for i in ids if not (Path(sys.argv[1]) / "issues" / i / "ready").exists()])
+    for i in ids:
+        prepare(i, sys.argv[1], new.get(i))
+        if i not in known["tests"] and not (Path(sys.argv[1]) / "issues" / i / "want.json").exists():      # the final tasks have a fixed list of tests, the others get one from this machine
             vet(i, sys.argv[1])
         print(i, "ready", flush=True)
