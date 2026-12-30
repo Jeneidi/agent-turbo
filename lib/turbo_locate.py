@@ -151,7 +151,8 @@ def source(code, marks, focus):
 def pytest_terminal_summary(terminalreporter, config):
     if not FAILED:
         return
-    w = terminalreporter.write_line
+    # source and messages are other people's text: show control characters, do not send them to the terminal
+    w = lambda s: terminalreporter.write_line("".join(c if c.isprintable() or c in "\n\t" else ascii(c)[1:-1] for c in s))
     root = str(config.rootpath)
     w("")
     codes, score, focus = rank()

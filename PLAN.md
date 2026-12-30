@@ -69,3 +69,12 @@ Claude Sonnet 5.6 on the 20 issues, `none`, `short` and `v5`, once each. Seconda
 ## One look
 
 If the plugin changes after a final run, that run is spent and new tasks are needed. Spend cap for version 5: $12 at list price, all runs together.
+
+## Added after the final test
+
+Version 5.0.1 changes only the helpers, after a review: `turbo-form` refuses two columns with the same name, stops when the page still shows the same form after the final button, and shows control characters instead of printing them. `turbo-test` does the last one too. The worker, its prompt and the start command are the ones that were tested. The final numbers are those of version 5.0.0 and nothing here was chosen with them.
+
+Two checks on development tasks, written down before they run. They decide nothing about the plugin:
+
+* `installed`: the plugin is installed and Claude Code is started as usual, against `none`. The first 8 issues, 4 exercises, 4 repairs and 4 data files of `SPLIT["dev"]`, one run each. Does Claude hand work to the worker by itself, and is anything saved?
+* The first 6 multi-page forms of `SPLIT["dev"]` with 5.0.1, one run each. All must still pass.

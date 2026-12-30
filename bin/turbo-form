@@ -16,11 +16,13 @@ DATA      a JSON object, a list of objects, or a CSV file. "-" reads JSON from s
 
 It stops, and says everything that is wrong on that page at once, when a question has no answer or an answer does not
 fit. Anything it was not sure about, such as a key matched by similar name, is shown once before the final button is
-pressed. A number that the page
-refuses because of its punctuation is tried once more with digits only. Questions the data says nothing about are listed. An answer that no question used is never dropped silently:
-it stops until the key is mapped or ignored.
+pressed. A number that the page refuses because of its punctuation is tried once more with digits only. Questions the
+data says nothing about are listed. An answer that no question used is never dropped silently: it stops until the key
+is mapped or ignored. Two keys or columns with the same name are refused. After the final button it also stops when the
+page still shows the same form, because the record may not have been saved.
+Exit code: 0 all done, 2 unusable input, 3 stopped.
 """
-import argparse, csv, datetime, hashlib, io, json, os, re, subprocess, sys, tempfile, time
+import argparse, csv, datetime, hashlib, io, itertools, json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path
 
 SCAN = r"""(()=>{const vis=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!='hidden'};
@@ -65,6 +67,11 @@ class Stop(Exception):
     pass
 
 
+def clean(s):
+    """Text from pages and files without control characters, which could steer the terminal."""
+    return "".join(c if c.isprintable() or c in "\n\t" else ascii(c)[1:-1] for c in str(s))
+
+
 def ab(*a):
     try:
         r = subprocess.run(["agent-browser", *a], capture_output=True, text=True, timeout=90)
@@ -78,15 +85,17 @@ def ab(*a):
 
 
 def scan():
-    for wait in (0, .3, 1, 2):          # a page that is still loading can drop the call
+    page = err = None
+    for wait in (0, .3, 1, 2):          # a page that is still loading can drop the call, or be empty
         time.sleep(wait)
         try:
             d = json.JSONDecoder().raw_decode(re.search(r'"\{.*|\{.*', ab("eval", SCAN), re.S)[0])[0]
             page = json.loads(d) if isinstance(d, str) else d
-            break
+            if page["fields"] or page["buttons"] or page["text"]:
+                break
         except (ValueError, TypeError, Stop) as e:
             err = e
-    else:
+    if page is None:
         raise Stop(f"could not read the page: {err}")
     seen = {}
     for f in page["fields"]:
@@ -111,6 +120,12 @@ def words(s):
     for w in norm(s).split():
         out |= set(SAME.get(w, w).split())
     return (out - SMALL - NOISE) or out
+
+
+def same_form(page, after):
+    """Is this still the form whose final button was pressed? A page of review without questions is known by its button."""
+    asks = lambda p: {f["ask"] for f in p["fields"]}
+    return asks(page) <= asks(after) if page["fields"] else {b["text"] for b in page["buttons"]} <= {b["text"] for b in after["buttons"]}
 
 
 def alike(a, b):
@@ -422,7 +437,8 @@ class Form:
             ab("click", f'[data-turbo-b="{button["i"]}"]')
             for _ in range(20):
                 after = scan()
-                if (after["url"], after["text"], after["said"]) != (page["url"], page["text"], []):
+                changed = (after["url"], after["text"], after["said"]) != (page["url"], page["text"], [])
+                if changed and (after["alerts"] or not (final and same_form(page, after))):
                     break
                 time.sleep(.25)
             sent = "The final button was pressed. Check whether it went through before you try again. " if final else ""
@@ -430,8 +446,10 @@ class Form:
                 continue
             if after["alerts"]:
                 raise Stop(f"{sent}After {button['text']!r} the page shows errors: {after['alerts']}")
-            if (after["url"], after["text"], after["said"]) == (page["url"], page["text"], []):
+            if not changed:
                 raise Stop(f"{sent}Nothing changed after {button['text']!r}. Page: {after['text'][:1500]}")
+            if final and same_form(page, after):
+                raise Stop(f"Not confirmed. {sent}The page still shows the same form. " + (f"The page said: {after['said']}. " if after["said"] else "") + f"Page: {after['text'][:1500]}\nIf this says that the record was saved, go on with --start and the number of the next record.")
             if final:
                 return "SUBMITTED. " + (f"The page said: {after['said']}. " if after["said"] else "") + f"Result page: {after['text'][:1500]}" + self.told({k: v for k, v in self.notes.items() if k.split(":")[0] in MILD})
         raise Stop("more than 40 pages")
@@ -476,26 +494,38 @@ class Form:
 
 def flat(d, pre=""):
     """Nested objects become one level: {"address": {"zip": 1}} is the key "address zip"."""
-    out = {}
-    for k, v in d.items():
-        out.update(flat(v, f"{pre}{k} ") if isinstance(v, dict) else {f"{pre}{k}": v})
+    return [x for k, v in d.items() for x in (flat(v, f"{pre}{k} ") if isinstance(v, dict) else [(f"{pre}{k}", v)])]
+
+
+def unique(pairs):
+    """A dict, but two names that this program cannot tell apart are an error, because one of the answers would be lost."""
+    out, seen = {}, {}
+    for k, v in pairs:
+        if not norm(k) and empty(v):                        # an empty column at the end of a sheet
+            continue
+        if norm(k) in seen:
+            raise ValueError(f"{seen[norm(k)]!r} and {k!r} count as the same name, so one of the two answers would be lost. Rename or remove one")
+        out[k], seen[norm(k)] = v, k
     return out
 
 
 def read(path):
     text = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8-sig")
     try:
-        d = json.loads(text)
+        d = json.loads(text, object_pairs_hook=unique)
     except ValueError:
         if path == "-" or text.lstrip()[:1] in "[{":
             raise
-        d = list(csv.DictReader(io.StringIO(text), dialect=csv.Sniffer().sniff(text[:4000], ",;\t|")))
+        text = text.lstrip("\r\n")
+        first = re.sub('"[^"]*"', "", text.split("\n", 1)[0])       # csv.Sniffer gives up on short rows and on one column
+        head, *rows = csv.reader(io.StringIO(text), delimiter=max(",;\t|", key=first.count), skipinitialspace=True)
+        d = [unique(itertools.zip_longest(head, r, fillvalue="")) for r in rows if r]
     if isinstance(d, dict) and len(d) == 1 and isinstance(next(iter(d.values())), list):
         d = next(iter(d.values()))
     d = d if isinstance(d, list) else [d]
     if not d or not all(isinstance(x, dict) for x in d):
         raise ValueError("the data must be an object, a list of objects or a CSV file with a header")
-    return [flat(x) for x in d]
+    return [unique(flat(x)) for x in d]
 
 
 def main():
@@ -512,7 +542,7 @@ def main():
     try:
         many = read(a.data)
     except (OSError, ValueError, csv.Error) as e:
-        p.exit(2, f"cannot read {a.data}: {e}\n")
+        p.exit(2, clean(f"cannot read {a.data}: {e}\n"))
     form = Form(a)
     url = a.url or form.known["url"]
     if not url or max(a.resume, a.start) > len(many):
@@ -521,10 +551,10 @@ def main():
         try:
             if i != a.resume:
                 ab("open", url)
-            print(f"[{i}/{len(many)}] {form.run(many[i - 1], i == a.resume, many)}", flush=True)
+            print(clean(f"[{i}/{len(many)}] {form.run(many[i - 1], i == a.resume, many)}"), flush=True)
         except Stop as e:
             form.save()
-            print(f"[{i}/{len(many)}] STOPPED. {e}")
+            print(clean(f"[{i}/{len(many)}] STOPPED. {e}"))
             print(f"Then run the same command with --resume {i}: it goes on from this page" + (f", and records 1 to {i - 1} are not touched again." if i > 1 else "."))
             sys.exit(3)
 

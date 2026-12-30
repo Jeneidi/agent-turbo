@@ -159,6 +159,26 @@ class FormRuleTests(unittest.TestCase):
             self.assertEqual((todo, files), ([], []))
             self.assertIn(say, wrong[0])
 
+    def test_two_names_that_look_the_same_are_refused(self):
+        """Both answers cannot be kept, and the program must not pick one without a word."""
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d, "x")
+            for text in ('{"Name": "Ann", "Phone": "111", "phone": "222"}', '[{"Phone": "111", "Phone": "222"}]', '{"address zip": 1, "address": {"zip": 2}}', "Name,Phone,Phone\nAnn,111,222\n", "Name,home_tel,Home Tel\nAnn,111,\n"):
+                f.write_text(text)
+                with self.assertRaisesRegex(ValueError, "same name", msg=text):
+                    self.m.read(f)
+            f.write_text("Name,Phone,,\nAnn,111,,\nCy,333,,\nBob\n")         # empty columns at the end of a sheet, and a short row
+            self.assertEqual(self.m.read(f), [{"Name": "Ann", "Phone": "111"}, {"Name": "Cy", "Phone": "333"}, {"Name": "Bob", "Phone": ""}])
+            f.write_text('"Name, first; last";Phone\nAnn;111\n')
+            self.assertEqual(self.m.read(f), [{"Name, first; last": "Ann", "Phone": "111"}])
+            f.write_text("Name,Phone\nAnn,111,extra\n")
+            self.assertEqual(self.m.read(f), [{"Name": "Ann", "Phone": "111", "": "extra"}])
+            f.write_text('{"people": [{"address": {"zip": 1}}]}')
+            self.assertEqual(self.m.read(f), [{"address zip": 1}])
+
+    def test_control_characters_are_shown_and_not_sent_to_the_terminal(self):
+        self.assertEqual(self.m.clean("a\x1b]0;owned\x07b\x9b31m \u202e\u00e9\n\tc"), "a\\x1b]0;owned\\x07b\\x9b31m \\u202e\u00e9\n\tc")
+
     def test_dates_times_and_numbers_get_the_form_the_browser_wants(self):
         for kind, given, want in (("date", "1951/09/28", "1951-09-28"), ("date", "Feb 1, 2027", "2027-02-01"), ("date", "28/09/1951", "1951-09-28"), ("time", "6:30 PM", "18:30"), ("time", "12:05 am", "00:05")):
             self.assertEqual(self.m.plain(kind, given), want)
@@ -219,6 +239,20 @@ class FormBrowserTests(unittest.TestCase):
         self.assertIn("no answer for 'Card', left empty", out)
         out = self.form(full, "--url", url, "--submit")
         self.assertIn("no answer for 'I have allergies', left unticked", out)
+
+    def test_a_record_that_the_page_refuses_in_plain_words_is_not_reported_as_sent(self):
+        """The page answers with ordinary text and the same form, without role=alert, and tries to colour the terminal."""
+        (self.box / "p.html").write_text("""<title>t</title><main><p id=e></p><form onsubmit="event.preventDefault();const ok=/^[0-9]{10}$/.test(this.p.value);
+            if(ok)document.querySelector('main').innerHTML='Saved';else{this.b.textContent='Sending';setTimeout(()=>{this.b.textContent='Submit';document.querySelector('#e').textContent='\x1b[31mPhone must have 10 digits. Nothing was saved.'},600)}">
+            <label>Phone<input name=p></label><button name=b>Submit</button></form></main>""")
+        url = (self.box / "p.html").as_uri()
+        out = self.form([{"Phone": "12"}, {"Phone": "5551234567"}], "--url", url, "--submit")
+        self.assertIn("[1/2] STOPPED. Not confirmed.", out)
+        self.assertIn("\\x1b[31mPhone must have 10 digits", out)
+        self.assertNotIn("\x1b", out)
+        self.assertNotIn("SUBMITTED", out)
+        self.assertNotIn("[2/2]", out)
+        self.assertIn("[2/2] SUBMITTED. Result page: Saved", self.form([{"Phone": "12"}, {"Phone": "5551234567"}], "--url", url, "--submit", "--start", "2"))
 
 
 if __name__ == "__main__":

@@ -174,8 +174,10 @@ def shape_of(name, data):
     return next((s for s in order if people(name, data, s)), None)
 
 
-def columns(name):
-    return json.loads((HERE / "columns.json").read_text())[name]
+def columns(name, data=None):
+    """question -> column name. For the published pages only the column names are saved, in the order of the questions."""
+    got = json.loads((HERE / "columns.json").read_text())[name]
+    return got if isinstance(got, dict) else dict(zip((f["label"] for f in fields(name, data).values()), got, strict=True))
 
 
 def write(w, rows, cols, shape, stem="records"):
@@ -215,7 +217,7 @@ def build(name, w, data, port):
         if extra:
             extra += " Their names end with the number of the letter."
     else:
-        file = write(w, [g for g, *_ in got], columns(name), shape)
+        file = write(w, [g for g, *_ in got], columns(name, data), shape)
     return ASK.format(file=file, what="letters, one per person or request" if shape == "letters" else "records", port=port, extra=extra)
 
 

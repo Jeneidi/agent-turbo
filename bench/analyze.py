@@ -69,7 +69,7 @@ def main():
     rows, by = load(a.rows, a.first)
     drop = set(filter(None, a.drop.split(",")))
     by = collections.defaultdict(list, {k: v for k, v in by.items() if k[1] not in drop})
-    arms = sorted({r["arm"] for r in rows}, key=lambda m: (["none", "efficient", "trimmed", "short", "strip", "v2", "v3", "v4", "v5"].index(m.split("-")[0]), m))
+    arms = sorted({r["arm"] for r in rows}, key=lambda m: (["none", "efficient", "trimmed", "short", "strip", "v2", "v3", "v4", "installed", "v5"].index(m.split("-")[0]), m))
     tasks = sorted({t for _, t in by} - {t for t in {t for _, t in by} for m in arms if "-" not in m and (m, t) not in by})
     print(f"{len(rows)} runs, {len(tasks)} tasks, listed cost ${sum(r['listed_usd'] for r in rows):.2f}")
     print(f"{'arm':<11}{'passed':<10}" + "".join(f"{m + ' / pass':<22}" for m in MEASURES))

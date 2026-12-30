@@ -44,7 +44,7 @@ for name, labels in lists.items():
         m = re.search(r"\{.*\}", d["result"], re.S)
         got = json.loads(m[0]) if m else {}
         if set(got) == set(labels) and len(set(got.values())) == len(labels):
-            have[name] = got
+            have[name] = [got[x] for x in labels] if name in webforms.PAGES else got      # that repo names no licence, so its questions are not saved
             break
     print(name, len(labels), "ok" if name in have else "FAILED", flush=True)
     OUT.write_text(json.dumps(have, indent=1, ensure_ascii=False) + "\n")

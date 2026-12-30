@@ -2,7 +2,7 @@
 
 run.py --data DIR --out rows.jsonl --work DIR --split dev|final [--arms none,short,strip,v5] [--reps 2] [--model ID] [--only repair,logs/Linux] [--v4 DIR]
 Arms: none is Claude Code as it is. v5 is the plugin, started as the README says. short and strip are the same idea by hand, without the plugin:
-short has a one paragraph system prompt and four tools, strip has only the shell and no git instructions. v4 is the version before, from a checkout of commit 8119930.
+short has a one paragraph system prompt and four tools, strip has only the shell and no git instructions. installed has the plugin, but Claude Code is started as usual. v4 is the version before, from a checkout of commit e01470e.
 Finished (task, arm, rep, model) rows are skipped, so an interrupted run can be resumed.
 """
 import argparse, concurrent.futures as cf, fcntl, json, os, random, re, shutil, signal, socket, subprocess, sys, threading, time
@@ -17,7 +17,7 @@ SHORT = ("You are a careful software engineer who works through a terminal. Do t
          "Be efficient: use as few tokens and tool calls as you can while still doing the task correctly.")       # the first paragraph of agents/worker.md
 NO_GIT = ["--settings", '{"includeGitInstructions": false}']
 ARMS = {"none": [], "short": ["--system-prompt", SHORT, "--tools", "Bash,Read,Edit,Write"], "strip": ["--system-prompt", SHORT, "--tools", "Bash", *NO_GIT],
-        "v5": ["--plugin-dir", str(HERE.parent), *LEAN, *NO_GIT]}
+        "v5": ["--plugin-dir", str(HERE.parent), *LEAN, *NO_GIT], "installed": ["--plugin-dir", str(HERE.parent)]}
 LIMIT = 600  # seconds per run, the same for every arm; most runs take under 60
 
 
@@ -56,7 +56,7 @@ def read_stream(path):
             for b in m["content"]:
                 if b["type"] == "tool_use" and b["id"] not in seen:
                     seen.add(b["id"]); tools += 1
-                    said.append(json.dumps(b["input"]))
+                    said.append(b["name"] + " " + json.dumps(b["input"]))
         elif e.get("type") == "result":
             for k, v in e.get("usage", {}).items():      # one result per wake-up, usage is per result, cost is cumulative
                 if isinstance(v, int):
@@ -133,7 +133,7 @@ def one(a, tid, arm, rep, root):
     if peeked:
         ok, why = False, "looked for the answer: " + why
     row = {"task": tid, "arm": arm, "rep": rep, "model": a.model, "ok": ok, "peeked": peeked, "ended": final.get("subtype", "no result"), "seconds": round(secs, 1),
-           "requests": len(ctx), "tool_calls": tools, "first_context": ctx[0] if ctx else 0, "last_context": ctx[-1] if ctx else 0,
+           "requests": len(ctx), "tool_calls": tools, "handed_over": sum(x.startswith(("Agent ", "Task ", "Skill ")) for x in said), "first_context": ctx[0] if ctx else 0, "last_context": ctx[-1] if ctx else 0,
            "input": u.get("input_tokens", 0), "cache_write": u.get("cache_creation_input_tokens", 0), "cache_read": u.get("cache_read_input_tokens", 0),
            "output": u.get("output_tokens", 0), "listed_usd": final.get("total_cost_usd", 0)}
     (box / "why.txt").write_text(why)
