@@ -40,10 +40,8 @@ TOK = {ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">=", ast.Eq: "==", ast
 
 
 def pytest(root, data):
-    env = {**os.environ, "PYTHONPATH": "src:.", "PYTHONDONTWRITEBYTECODE": "1"}
     try:
-        r = subprocess.run([f"{data}/venv/bin/python", "-m", "pytest", "-q", "--no-header", "-p", "no:cacheprovider", "-o", "addopts=", "--tb=no"],
-                           cwd=root, env=env, capture_output=True, text=True, timeout=120)
+        r = issues.confined([f"{data}/venv/bin/python", "-m", "pytest", "-q", "--no-header", "-p", "no:cacheprovider", "-o", "addopts=", "--tb=no"], root, 120)
     except subprocess.TimeoutExpired:
         return None, 0, 0
     f = re.search(r"(\d+) failed", r.stdout.splitlines()[-1] if r.stdout.strip() else "")
@@ -695,7 +693,7 @@ def check_exercise(name, w, data):
     src = Path(data) / "polyglot/python/exercises/practice" / name
     test = name.replace("-", "_") + "_test.py"
     shutil.copy(src / test, w / test)
-    r = subprocess.run([f"{data}/venv/bin/python", "-m", "pytest", "-q", "-p", "no:cacheprovider", test], cwd=w, capture_output=True, text=True, timeout=120)
+    r = issues.confined([f"{data}/venv/bin/python", "-m", "pytest", "-q", "-p", "no:cacheprovider", test], w, 120)
     return r.returncode == 0, r.stdout[-200:]
 
 

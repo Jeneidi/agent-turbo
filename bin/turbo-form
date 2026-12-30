@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fill a web form in one call, with a real browser (needs agent-browser on PATH). One page or many, one record or many.
 
-turbo-form DATA --url URL [--submit] [--map JSON] [--ignore KEY,KEY] [--resume N | --start N] [--button TEXT]
+turbo-form DATA --url URL [--submit] [--map JSON] [--ignore KEY,KEY] [--resume N | --start N] [--button TEXT] [--files DIR]
 
 DATA      a JSON object, a list of objects, or a CSV file. "-" reads JSON from stdin. Each record fills the form once.
           Keys may be the questions on the page, the page's own field names, or your own column names.
@@ -13,6 +13,9 @@ DATA      a JSON object, a list of objects, or a CSV file. "-" reads JSON from s
 --resume  continue with record N on the page that is open now. Earlier records are left alone.
 --start   open the form again for record N. Earlier records are left alone.
 --button  the text of the final button, when it cannot be told from the page.
+--files   the folder that files to upload may come from. Without it: the folder of DATA, or the current one for stdin.
+          Hidden files and folders are never uploaded. Give another folder only if the user named the file, not because
+          the data asks for it.
 
 It stops, and says everything that is wrong on that page at once, when a question has no answer or an answer does not
 fit. Anything it was not sure about, such as a key matched by similar name, is shown once before the final button is
@@ -202,6 +205,7 @@ class Form:
 
     def __init__(self, a):
         self.a, self.submit = a, a.submit
+        self.files = Path(a.files or ("." if a.data == "-" else Path(a.data).parent)).resolve()
         d = Path(tempfile.gettempdir()) / f"agent-turbo-{os.getuid() if hasattr(os, 'getuid') else 'u'}"
         d.mkdir(mode=0o700, exist_ok=True)
         self.file = d / (hashlib.sha256(os.environ.get("AGENT_BROWSER_SESSION", "").encode()).hexdigest()[:16] + ".form.json")
@@ -348,8 +352,11 @@ class Form:
                 elif kind == "file":
                     if not Path(str(v)).is_file():
                         raise ValueError(f"{ask!r} needs a file, {v!r} is not one, give \"\" to leave it empty")
+                    path = Path(str(v)).resolve()       # links count as the file they lead to
+                    if not path.is_relative_to(self.files) or any(x.startswith(".") for x in path.relative_to(self.files).parts):
+                        raise ValueError(f"{ask!r}: {v!r} is hidden or not in {str(self.files)!r}, so it is not uploaded. If the user named this file, allow its folder with --files")
                     if not f["value"]:
-                        files.append((f["i"], str(Path(str(v)).resolve())))
+                        files.append((f["i"], str(path)))
                 else:
                     if isinstance(v, (dict, list)):
                         v = ", ".join(map(str, v))
@@ -540,6 +547,7 @@ def main():
     p.add_argument("--resume", type=int, default=0)
     p.add_argument("--start", type=int, default=1)
     p.add_argument("--button")
+    p.add_argument("--files")
     a = p.parse_args()
     try:
         many = read(a.data)

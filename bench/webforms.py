@@ -160,7 +160,7 @@ def people(name, data, shape, n=2):
             continue
         for f in fs.values():                              # a page that insists on a file gets one
             if f["type"] == "file" and f["required"]:
-                give[f["label"]] = want[f["name"]] = f"files/{f['name']}-{len(out) + 1}.pdf"
+                give[f["label"]] = want[f["name"]] = f"files/{Path(f['name']).name}-{len(out) + 1}.pdf"
         out.append((give, want, text.get(i)))
         if len(out) == n:
             return out

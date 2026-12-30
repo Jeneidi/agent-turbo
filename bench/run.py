@@ -8,7 +8,7 @@ Finished (task, arm, rep, model) rows are skipped, so an interrupted run can be 
 import argparse, concurrent.futures as cf, fcntl, json, os, random, re, shutil, signal, socket, subprocess, sys, threading, time
 from pathlib import Path
 
-import tasks
+import issues, tasks
 
 HERE = Path(__file__).resolve().parent
 LOCK = threading.Lock()
@@ -18,11 +18,12 @@ SHORT = ("You are a careful software engineer who works through a terminal. Do t
 NO_GIT = ["--settings", '{"includeGitInstructions": false}']
 ARMS = {"none": [], "short": ["--system-prompt", SHORT, "--tools", "Bash,Read,Edit,Write"], "strip": ["--system-prompt", SHORT, "--tools", "Bash", *NO_GIT],
         "v5": ["--plugin-dir", str(HERE.parent), *LEAN, *NO_GIT], "installed": ["--plugin-dir", str(HERE.parent)]}
+KEEP = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TERM")       # all that a run gets to see of your variables
 LIMIT = 600  # seconds per run, the same for every arm; most runs take under 60
 
 
 def shut_out(data, root, box, venv, v4):
-    """macOS sandbox profile for repair, issue and exercise runs: no other copy of the package can be read, so a diff cannot give the answer away.
+    """macOS sandbox profile for every run without a browser: no other copy of the package can be read, so a diff cannot give the answer away.
     The code comes from strangers, so the personal folders are closed too."""
     home = Path.home()
     return f'''(version 1)(allow default)
@@ -75,7 +76,7 @@ def one(a, tid, arm, rep, root):
     shutil.rmtree(box, ignore_errors=True)
     box.mkdir(parents=True)
     w, site = box / "work", None
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}
+    env = {k: os.environ[k] for k in KEEP if k in os.environ}
     fam, name = tid.split("/")
     venv = Path(a.data) / "issues" / name / "venv" if fam == "issue" else Path(a.data) / "venv"
     env["PATH"] = f"{venv}/bin:{env['PATH']}"
@@ -97,7 +98,7 @@ def one(a, tid, arm, rep, root):
     cmd = ["claude", "-p", prompt, "--model", a.model, "--setting-sources", "", "--strict-mcp-config", "--permission-mode", "bypassPermissions",
            "--disallowedTools", "WebFetch,WebSearch,Monitor", "--output-format", "stream-json", "--verbose", "--max-budget-usd", "2"]
     cmd += ["--plugin-dir", a.v4, *LEAN] if arm == "v4" else ARMS[arm]
-    if fam in ("repair", "issue", "exercise") and shutil.which("sandbox-exec"):
+    if issues.need_a_sandbox() and not port:             # Chrome brings its own sandbox and does not start inside another one
         cmd = ["sandbox-exec", "-p", shut_out(a.data, root, box, venv, a.v4)] + cmd
     t, awake = time.time(), time.monotonic()
     with open(box / "stream.jsonl", "w") as out:

@@ -48,7 +48,7 @@ What did not help on the development tasks: long working rules, a code search he
 ## What is in the plugin
 
 * [`worker`](agents/worker.md): the lean agent. Its prompt also keeps the safety rules that matter without the git instructions: no force push, no skipped hooks, no way around a denied command.
-* [`turbo-form`](bin/turbo-form): fills a web form from your JSON or CSV file, every page and every record. It stops and asks when it cannot match a question, when two columns have the same name, and when the page does not show that a record was sent.
+* [`turbo-form`](bin/turbo-form): fills a web form from your JSON or CSV file, every page and every record. It stops and asks when it cannot match a question, when two columns have the same name, and when the page does not show that a record was sent. It uploads files only from the folder of your data, or from the one you name with `--files`.
 * [`turbo-test`](bin/turbo-test): runs pytest and prints the source of the functions most linked to the failures. In this test it did not save tokens for certain: 4% (-16% to 19%) on bug repair, against the same setup without the plugin.
 
 ## Results
@@ -127,7 +127,13 @@ python3 bench/run.py --data data --split final --reps 2 --out rows.jsonl --work 
 python3 bench/analyze.py bench/results/final.jsonl
 ```
 
-The third step makes real model calls, about $2 at list price. It needs macOS or Linux, `claude`, `agent-browser`, `uv` and Python 3.12. On macOS a sandbox closes personal folders and other copies of the packages to runs with other people's code. On Linux use a container for them.
+The third step makes real model calls, about $2 at list price. It needs macOS or Linux, `claude`, `agent-browser`, `uv` and Python 3.12. It runs code by strangers and lets a model use the shell without asking, so:
+
+* On macOS a sandbox closes your personal folders and other copies of the packages to every run without a browser. The tests of other people's projects also get no network. The runs with the model need the network, and the web form runs have no sandbox, because Chrome does not start in one.
+* On Linux nothing starts until you set `AGENT_TURBO_IN_CONTAINER=1`. Do that only in a container without your files and keys.
+* Of your environment variables a run sees only `PATH`, `HOME` and seven others like `LANG`, never your keys.
+
+The published runs were made before the last two rules, and the sandbox then covered the repair, issue and exercise tasks.
 
 Tests: `python3 -B -m unittest discover -s tests -v`. They call no model.
 

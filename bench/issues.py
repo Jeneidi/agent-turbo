@@ -70,26 +70,50 @@ def apply(patch, root):
     subprocess.run(["git", "apply", "--whitespace=nowarn", "-"], input=patch, cwd=root, text=True, check=True, capture_output=True, env={**os.environ, "GIT_CEILING_DIRECTORIES": str(Path(root).parent)})
 
 
+def need_a_sandbox():
+    """True when macOS can confine a command. Elsewhere nothing runs, unless the user says that this is a container made for it."""
+    if shutil.which("sandbox-exec"):
+        return True
+    if os.environ.get("AGENT_TURBO_IN_CONTAINER") != "1":
+        raise SystemExit("This runs code by strangers and there is no macOS sandbox here. Start it in a container without your files, keys or network, and set AGENT_TURBO_IN_CONTAINER=1 there.")
+    return False
+
+
+def inside(root, name):
+    """root/name, or an error if a published path leaves the folder, also through a link."""
+    p = Path(root) / name
+    if name.startswith(("/", "-")) or ".." in Path(name).parts or not p.parent.resolve().is_relative_to(Path(root).resolve()):
+        raise ValueError(f"unsafe path in the published data: {name!r}")
+    return p
+
+
 def jail(box, *more):
     """macOS sandbox: this code comes from strangers, so it gets no network and writes only to its own folder."""
-    if not shutil.which("sandbox-exec"):
+    if not need_a_sandbox():
         return []
     ok = " ".join(f'(subpath "{Path(p).resolve()}")' for p in (box, *more))
     return ["sandbox-exec", "-p", f'(version 1)(allow default)(deny network*)(allow network* (local ip "localhost:*") (remote ip "localhost:*") (remote unix-socket))(deny file-write*)(allow file-write* {ok} (subpath "/dev"))'
             f'(deny file-read* (subpath "{Path.home()}/Desktop") (subpath "{Path.home()}/Documents") (subpath "{Path.home()}/.ssh"))(allow file-read* {ok} (subpath "{(Path(HERE).parent)}"))']
 
 
+def confined(cmd, root, seconds):
+    """Run a command on code by strangers: in the sandbox, with none of the caller's variables."""
+    with tempfile.TemporaryDirectory() as d:
+        env = {"PATH": os.environ["PATH"], "HOME": d, "TMPDIR": d, "PYTHONPATH": "src:.", "PYTHONDONTWRITEBYTECODE": "1", "LANG": "en_US.UTF-8"}
+        return subprocess.run(jail(root, d) + cmd, cwd=root, env=env, capture_output=True, text=True, timeout=seconds)
+
+
 def run_tests(iid, root, data):
     """Outcome of every test in the files that the fix touched."""
     r = load(iid, data)
     files = sorted({t.split("::")[0] for t in r["FAIL_TO_PASS"] + r["PASS_TO_PASS"]})
-    with tempfile.TemporaryDirectory() as d:
-        env = {"PATH": os.environ["PATH"], "HOME": d, "TMPDIR": d, "PYTHONPATH": "src:.", "PYTHONDONTWRITEBYTECODE": "1", "LANG": "en_US.UTF-8"}
-        cmd = [str(Path(data) / "issues" / iid / "venv/bin/python"), "-m", "pytest", "-q", "--no-header", "-rA", "--tb=no", "-p", "no:cacheprovider", "-W", "ignore::DeprecationWarning"] + files
-        try:
-            p = subprocess.run(jail(root, d) + cmd, cwd=root, env=env, capture_output=True, text=True, timeout=900)
-        except subprocess.TimeoutExpired:
-            return {}
+    for f in files:
+        inside(root, f)
+    cmd = [str(Path(data) / "issues" / iid / "venv/bin/python"), "-m", "pytest", "-q", "--no-header", "-rA", "--tb=no", "-p", "no:cacheprovider", "-W", "ignore::DeprecationWarning"] + files
+    try:
+        p = confined(cmd, root, 900)
+    except subprocess.TimeoutExpired:
+        return {}
     out = {}
     for how, name in re.findall(r"^(PASSED|FAILED|ERROR) (\S+)", p.stdout, re.M):       # the published names stop at a space, so several cases can share one
         out[name] = how if out.get(name, "PASSED") == "PASSED" else out[name]
@@ -102,10 +126,11 @@ def with_tests(iid, src, dst, data):
     r = load(iid, data)
     clean = Path(data) / "issues" / iid / "repo"
     for f in re.findall(r"^diff --git a/(\S+) b/", r["test_patch"], re.M):       # undo what the agent did to these files
-        (dst / f).unlink(missing_ok=True)
-        if (clean / f).exists():
-            (dst / f).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(clean / f, dst / f)
+        old, new = inside(clean, f), inside(dst, f)
+        new.unlink(missing_ok=True)
+        if old.exists():
+            new.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(old, new)
     apply(r["test_patch"], dst)
 
 

@@ -61,6 +61,46 @@ class ResultTests(unittest.TestCase):
         self.assertIn("({:.0%}, range {:.0%} to {:.0%}, ".format(*an.saving(by, "none", "installed", sorted({t for _, t in by}), an.tokens)), readme)
 
 
+class SandboxTests(unittest.TestCase):
+    """The benchmark handles code and data by strangers."""
+
+    def test_nothing_runs_without_a_sandbox_unless_this_is_a_container(self):
+        import issues
+        from unittest.mock import patch
+        with patch.object(issues.shutil, "which", return_value=None):
+            with patch.dict(os.environ, {"AGENT_TURBO_IN_CONTAINER": ""}), self.assertRaises(SystemExit):
+                issues.confined(["true"], tempfile.gettempdir(), 5)
+            with patch.dict(os.environ, {"AGENT_TURBO_IN_CONTAINER": "1"}):
+                self.assertEqual(issues.jail("/tmp"), [])
+
+    @unittest.skipUnless(shutil.which("sandbox-exec"), "needs macOS")
+    def test_tests_by_strangers_get_no_variables_and_write_only_to_their_folder(self):
+        import issues
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"MY_TOKEN": "s3cret"}):
+            box = Path(d).resolve() / "box"
+            box.mkdir()
+            out = issues.confined(["/bin/sh", "-c", "env; echo in > here; echo out > ../there"], box, 20)
+            self.assertNotIn("s3cret", out.stdout)
+            self.assertEqual((Path(box, "here").exists(), Path(d, "there").exists()), (True, False))
+
+    def test_published_paths_cannot_leave_the_folder(self):
+        import issues
+        with tempfile.TemporaryDirectory() as d:
+            data, dst, keep = Path(d, "data"), Path(d, "run/dst"), Path(d, "run/target.txt")
+            repo = data / "issues/x/repo"
+            repo.mkdir(parents=True); keep.parent.mkdir(); keep.write_text("mine")
+            (repo / "out").symlink_to(keep.parent)
+            for bad in ("../target.txt", str(keep), "out/target.txt"):
+                Path(data, "issues/x/row.json").write_text(json.dumps({"test_patch": f"diff --git a/{bad} b/{bad}\n", "FAIL_TO_PASS": [f"{bad}::t"], "PASS_TO_PASS": []}))
+                with self.assertRaises(ValueError):
+                    issues.with_tests("x", repo, dst, data)
+                with self.assertRaises(ValueError):
+                    issues.run_tests("x", repo, data)
+                self.assertEqual(keep.read_text(), "mine")
+                shutil.rmtree(dst, ignore_errors=True)
+
+
 class HelperTests(unittest.TestCase):
     @unittest.skipUnless(subprocess.run([sys.executable, "-c", "import pytest"], capture_output=True).returncode == 0, "needs pytest")
     def test_failing_tests_point_to_the_wrong_function(self):
@@ -183,6 +223,26 @@ class FormRuleTests(unittest.TestCase):
 
     def test_control_characters_are_shown_and_not_sent_to_the_terminal(self):
         self.assertEqual(self.m.clean("a\x1b]0;owned\x07b\x9b31m \u202e\u00e9\n\tc"), "a\\x1b]0;owned\\x07b\\x9b31m \\u202e\u00e9\n\tc")
+
+    def test_only_files_from_the_allowed_folder_are_uploaded(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d).resolve()
+            for x in ("in/cv.pdf", "in/.env", "in/.ssh/key", "secret.txt", "in/sub/a.pdf"):
+                (d / x).parent.mkdir(parents=True, exist_ok=True)
+                (d / x).write_text("x")
+            (d / "in/link.pdf").symlink_to(d / "secret.txt")
+            def files(name, folder=None):
+                form = self.m.Form.__new__(self.m.Form)
+                form.a = argparse.Namespace(map={}, ignore=[])
+                form.files, form.known = folder or d / "in", {"map": {}, "ignore": [], "shown": [], "used": {}, "digits": []}
+                form.start({"CV": str(d / name)}, False, [{"CV": str(d / name)}])
+                f = {"i": 0, "type": "file", "label": "CV", "ask": "CV", "name": "", "group": "", "pick": False, "value": "", "shown": "", "checked": False, "required": False, "bad": "", "max": -1, "options": []}
+                _, got, wrong = form.plan({"fields": [f]})
+                return bool(got) and not wrong
+            self.assertEqual([files(x) for x in ("in/cv.pdf", "in/sub/a.pdf", "in/.env", "in/.ssh/key", "secret.txt", "in/../secret.txt", "in/link.pdf")], [True, True] + [False] * 5)
+            self.assertTrue(files("secret.txt", d))
+        r = subprocess.run([ROOT / "bin/turbo-form", "--help"], capture_output=True, text=True)
+        self.assertIn("--files", r.stdout)
 
     def test_dates_times_and_numbers_get_the_form_the_browser_wants(self):
         for kind, given, want in (("date", "1951/09/28", "1951-09-28"), ("date", "Feb 1, 2027", "2027-02-01"), ("date", "28/09/1951", "1951-09-28"), ("time", "6:30 PM", "18:30"), ("time", "12:05 am", "00:05")):
