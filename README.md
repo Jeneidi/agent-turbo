@@ -15,7 +15,7 @@ Every request sends the whole conversation again. An agent that clicks, looks, c
 | [`turbo-test`](bin/turbo-test) | Runs pytest. On failure it also prints the source of the functions most linked to the failing tests, with the suspicious lines marked | 29% (19% to 39%) |
 | [Rules](skills/agent-turbo/SKILL.md) | Nine short working rules for the main session and for every subagent | 18% (6% to 31%) |
 
-The last column compares the full plugin with a copy that has this one part removed, on the tasks where the part is of use. The rules alone do not clearly lower the cost: 3% (-6% to 12%).
+The last column compares the full plugin with a copy that has this one part removed, on the tasks where the part is of use. The rules alone do not clearly lower the cost: 4% (-5% to 13%).
 
 ## Install
 

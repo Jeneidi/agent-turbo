@@ -13,6 +13,9 @@ def load(path, first=False):
     with open(path) as f:
         rows = [json.loads(l) for l in f]
     rows = [{**r, "ok": r.get("ok_first", r["ok"])} for r in rows if not r.get("rerun")] if first else [r for r in rows if not r.get("void")]
+    for r in rows:                      # a run that was stopped at the time limit reports no cost, so work it out
+        if not r["listed_usd"] and r["model"] in PRICE:
+            r["listed_usd"] = sum(r[k] * p for k, p in zip(("input", "cache_write", "cache_read", "output"), PRICE[r["model"]])) / 1e6
     by = collections.defaultdict(list)
     for r in rows:
         by[r["arm"], r["task"]].append(r)
