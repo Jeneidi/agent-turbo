@@ -37,19 +37,30 @@ class HookTests(unittest.TestCase):
 
 class ResultTests(unittest.TestCase):
     def test_readme_numbers_come_from_the_saved_runs(self):
-        import analyze
-        rows, by = analyze.load(ROOT / "bench/results/final.jsonl")
+        import analyze as an
+        path, readme, plan = ROOT / "bench/results/final.jsonl", (ROOT / "README.md").read_text(), ("none", "efficient", "v2", "v3")
+        rows, by = an.load(path)
         tasks_run = sorted({r["task"] for r in rows})
-        self.assertEqual((len(rows), len(tasks_run)), (480, 40))
-        readme = (ROOT / "README.md").read_text()
-        point, low, high = analyze.saving(by, "none", "v2", tasks_run, analyze.tokens)
+        self.assertEqual(len(tasks_run), 45)
+        self.assertEqual({len(by[arm, t]) for arm in plan for t in tasks_run}, {2})
+        point, low, high = an.saving(by, "none", "v3", tasks_run, an.tokens)
         self.assertIn(f"**{point:.0%} fewer tokens**", readme)
         self.assertIn(f"{1 / (1 - point):.1f} times as much work per token", readme)
-        self.assertIn(f"{int(low * 100)}% to {int(high * 100)}%", readme)
-        for arm in ("none", "efficient", "v1", "v2"):
-            passed = sum(r["ok"] for r in rows if r["arm"] == arm)
-            self.assertIn(f"| {passed}/120 |", readme)
-            self.assertIn(f"{analyze.per_pass(by, arm, tasks_run, analyze.tokens):,.0f}", readme)
+        cost = an.saving(by, "none", "v3", tasks_run, an.MEASURES["listed cost"])
+        self.assertIn(f"**{cost[0]:.0%} lower cost**", readme)
+        self.assertIn(f"{low:.0%} to {high:.0%} for tokens and {cost[1]:.0%} to {cost[2]:.0%} for cost", readme)
+        for arm in plan:
+            self.assertIn(f"| {sum(r['ok'] for t in tasks_run for r in by[arm, t])}/90 |", readme)
+            self.assertIn(f"{an.per_pass(by, arm, tasks_run, an.tokens):,.0f}", readme)
+        for part in ("form", "test", "watch", "rules"):
+            ts = sorted({t for arm, t in by if arm == f"v3-{part}"})
+            self.assertIn("{:.0%} ({:.0%} to {:.0%})".format(*an.saving(by, f"v3-{part}", "v3", ts, an.tokens)), readme)
+        rows, by = an.load(path.with_name("final-sonnet.jsonl"))
+        self.assertIn("{:.0%} fewer tokens ({:.0%} to {:.0%})".format(*an.saving(by, "none", "v3", tasks_run, an.tokens)), readme)
+        rows, by = an.load(path, first=True)
+        first = sorted({r["task"] for r in rows})
+        self.assertIn(f"With the first grading the result is {an.saving(by, 'none', 'v3', first, an.tokens, n=100)[0]:.0%} fewer tokens, "
+                      f"{sum(r['ok'] for t in first for r in by['v3', t])} of 90 passed against {sum(r['ok'] for t in first for r in by['none', t])} of 90", readme)
 
 
 class HelperTests(unittest.TestCase):

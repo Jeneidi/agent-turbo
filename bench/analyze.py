@@ -1,4 +1,4 @@
-"""Summarise runs: python3 bench/analyze.py ROWS.jsonl [--base none] [--new v2]"""
+"""Summarise runs: python3 bench/analyze.py ROWS.jsonl [--first]"""
 import argparse, collections, json, math, random, statistics
 
 # list prices in dollars per million tokens: input, 1 hour cache write, cache read, output
@@ -8,9 +8,11 @@ PRICE = {"claude-haiku-5-5": (.1, .2, .01, .5)}
 def tokens(r): return r["input"] + r["cache_write"] + r["cache_read"] + r["output"]
 
 
-def load(path):
+def load(path, first=False):
+    """The runs that count. first: as they were graded before the corrections in PLAN.md, with the runs that were replaced later."""
     with open(path) as f:
         rows = [json.loads(l) for l in f]
+    rows = [{**r, "ok": r.get("ok_first", r["ok"])} for r in rows if not r.get("rerun")] if first else [r for r in rows if not r.get("void")]
     by = collections.defaultdict(list)
     for r in rows:
         by[r["arm"], r["task"]].append(r)
@@ -59,9 +61,9 @@ MEASURES = {"tokens": tokens, "listed cost": lambda r: r["listed_usd"], "request
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("rows"); p.add_argument("--base", default="none"); p.add_argument("--new", default="v3"); p.add_argument("--drop", default="", help="tasks to leave out, comma separated")
+    p.add_argument("rows"); p.add_argument("--base", default="none"); p.add_argument("--new", default="v3"); p.add_argument("--drop", default="", help="tasks to leave out, comma separated"); p.add_argument("--first", action="store_true", help="use the first grading")
     a = p.parse_args()
-    rows, by = load(a.rows)
+    rows, by = load(a.rows, a.first)
     drop = set(filter(None, a.drop.split(",")))
     by = collections.defaultdict(list, {k: v for k, v in by.items() if k[1] not in drop})
     arms = sorted({r["arm"] for r in rows}, key=lambda m: (["none", "efficient", "v1", "v2", "v3"].index(m.split("-")[0]), m))
