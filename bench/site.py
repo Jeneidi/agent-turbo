@@ -1,11 +1,12 @@
 """A local web form. Usage: site.py PORT FORM_JSON DB_JSON
 FORM_JSON is a multi-page form definition, or {"page": HTML} for a published single page, which is served as it is."""
-import hashlib, html, json, re, sys, uuid
+import base64, hashlib, html, json, re, sys, uuid
 from email import message_from_bytes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+SAFE = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'"       # no script of a page runs, and nothing is sent elsewhere
 CSS = "body{font:16px system-ui;max-width:900px;margin:auto}label{display:block;margin:12px 0}nav a,footer a{margin-right:12px}.err{color:#b00}"
 
 
@@ -18,6 +19,7 @@ def serve_page(port, page, db_path):
         def send(self, body, kind):
             self.send_response(200)
             self.send_header("Content-Type", kind + "; charset=utf-8")
+            self.send_header("Content-Security-Policy", SAFE)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -74,6 +76,7 @@ function sync(){document.querySelectorAll('[data-when]').forEach(d=>{
  const c=[...document.querySelectorAll(`[name="${d.dataset.when}"]`)].find(x=>x.type!='radio'||x.checked);
  d.hidden=!(c&&c.value==d.dataset.is)})}
 document.addEventListener('change',sync);sync()</script>"""
+    own = base64.b64encode(hashlib.sha256(script[8:-9].encode()).digest()).decode()
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a): pass
@@ -83,6 +86,7 @@ document.addEventListener('change',sync);sync()</script>"""
                    f'<main><h1>{title}</h1>{body}</main><footer><ul>{foot}</ul></footer>{script}').encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Security-Policy", f"{SAFE}; script-src 'sha256-{own}'")
             self.send_header("Content-Length", str(len(out)))
             self.end_headers()
             self.wfile.write(out)

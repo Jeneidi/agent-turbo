@@ -19,18 +19,19 @@ NO_GIT = ["--settings", '{"includeGitInstructions": false}']
 ARMS = {"none": [], "short": ["--system-prompt", SHORT, "--tools", "Bash,Read,Edit,Write"], "strip": ["--system-prompt", SHORT, "--tools", "Bash", *NO_GIT],
         "v5": ["--plugin-dir", str(HERE.parent), *LEAN, *NO_GIT], "installed": ["--plugin-dir", str(HERE.parent)]}
 KEEP = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TERM")       # all that a run gets to see of your variables
+CLAUDE, BROWSER = shutil.which("claude"), shutil.which("agent-browser")       # looked up now, before a task puts its own packages first on the PATH
 LIMIT = 600  # seconds per run, the same for every arm; most runs take under 60
 
 
 def shut_out(data, root, box, venv, v4):
     """macOS sandbox profile for every run without a browser: no other copy of the package can be read, so a diff cannot give the answer away.
-    The code comes from strangers, so the personal folders are closed too."""
+    The code comes from strangers, so the whole home folder is closed too, for reading and writing. Only the Keychain stays open: Claude Code signs in with it."""
     home = Path.home()
     return f'''(version 1)(allow default)
-(deny file-write* (subpath "{home}/Desktop") (subpath "{home}/Documents") (subpath "{home}/Downloads") (subpath "{home}/.ssh") (subpath "{data}"))
-(deny file-read* (subpath "{home}/Desktop") (subpath "{home}/Documents") (subpath "{home}/Downloads") (subpath "{home}/.ssh"))
-(allow file-read* (subpath "{HERE.parent}"){v4 and f' (subpath "{v4}")'})
-(deny file-read* (regex #"/site-packages/") (subpath "{data}") (subpath "{home}/.cache/uv") (subpath "{home}/Library/Caches/pip") (subpath "{HERE}") (subpath "{root}"))
+(deny file-write* (subpath "{home}") (subpath "{data}"))
+(deny file-read* (subpath "{home}"))
+(allow file-read* (literal "{os.path.realpath(CLAUDE)}") (subpath "{home}/Library/Keychains") (subpath "{home}/.local/share/uv/python") (subpath "{HERE.parent}"){v4 and f' (subpath "{v4}")'})
+(deny file-read* (regex #"/site-packages/") (subpath "{data}") (subpath "{HERE}") (subpath "{root}"))
 (allow file-read-metadata)
 (allow file-read* (subpath "{box}") (subpath "{venv}") (subpath "{venv.resolve()}"))
 (allow file-write* (subpath "{box}"))'''
@@ -95,11 +96,11 @@ def one(a, tid, arm, rep, root):
     prompt = tasks.build(tid, w, a.data, port)
     if port:
         site = subprocess.Popen([sys.executable, HERE / "site.py", str(port), box / "form.json", box / "db.json"])
-    cmd = ["claude", "-p", prompt, "--model", a.model, "--setting-sources", "", "--strict-mcp-config", "--permission-mode", "bypassPermissions",
+    cmd = [CLAUDE, "-p", prompt, "--model", a.model, "--setting-sources", "", "--strict-mcp-config", "--permission-mode", "bypassPermissions",
            "--disallowedTools", "WebFetch,WebSearch,Monitor", "--output-format", "stream-json", "--verbose", "--max-budget-usd", "2"]
     cmd += ["--plugin-dir", a.v4, *LEAN] if arm == "v4" else ARMS[arm]
     if issues.need_a_sandbox() and not port:             # Chrome brings its own sandbox and does not start inside another one
-        cmd = ["sandbox-exec", "-p", shut_out(a.data, root, box, venv, a.v4)] + cmd
+        cmd = [issues.SANDBOX, "-p", shut_out(a.data, root, box, venv, a.v4)] + cmd
     t, awake = time.time(), time.monotonic()
     with open(box / "stream.jsonl", "w") as out:
         try:
@@ -123,7 +124,7 @@ def one(a, tid, arm, rep, root):
         ok, why = False, repr(e)
     if site:
         site.kill()
-        subprocess.run(["agent-browser", "close"], env=env, capture_output=True)
+        subprocess.run([BROWSER, "close"], env=env, capture_output=True)
     if slept:                                            # not a fair run for any arm: drop it, a resume repeats it
         print(tid, arm, rep, "DISCARDED, the computer slept during this run", flush=True)
         return

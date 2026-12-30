@@ -40,20 +40,30 @@ def pins(r):
     return [l for l in lines if re.match(r"[\w.\[\]-]+(==|$)", l) and l.split("==")[0].lower().replace("_", "-") not in (name, "pip", "setuptools", "wheel")]
 
 
+KEPT = ("instance_id", "repo", "base_commit", "problem_statement", "patch", "test_patch", "FAIL_TO_PASS", "PASS_TO_PASS", "license_name")
+
+
+def print_of(row, packages):
+    """Fingerprint of everything that is used from a published issue."""
+    return hashlib.sha256(json.dumps([{k: row[k] for k in KEPT}, packages], sort_keys=True).encode()).hexdigest()
+
+
 def prepare(iid, data, r):
     home = Path(data) / "issues" / iid
     if (home / "ready").exists():
         return home
     shutil.rmtree(home, ignore_errors=True)
     home.mkdir(parents=True)
-    assert re.fullmatch(r"[\w.-]+/[\w.-]+", r["repo"]) and re.fullmatch(r"[0-9a-f]{40}", r["base_commit"])
+    known = json.loads((HERE / "issues.json").read_text())         # the fingerprints are in the order of the ids
+    if print_of(r, pins(r)) != dict(zip(known["ids"], known["sha256"], strict=True)).get(iid):
+        raise SystemExit(f"{iid} is not the issue that was read and tested for this benchmark: it is new, or the published text or code has changed. Not used.")
+    assert re.fullmatch(r"[\w.-]+/[\w.-]+", r["repo"]) and re.fullmatch(r"[0-9a-f]{40}", r["base_commit"]) and re.fullmatch(r"[0-9.]+", r["install_config"]["python"])
     (home / "repo.tgz").write_bytes(get(f"https://codeload.github.com/{r['repo']}/tar.gz/{r['base_commit']}"))
     with tarfile.open(home / "repo.tgz") as t:
         t.extractall(home / "x", filter="data")
     next((home / "x").iterdir()).rename(home / "repo")
     (home / "repo.tgz").unlink(); (home / "x").rmdir()
-    keep = ("instance_id", "repo", "base_commit", "problem_statement", "patch", "test_patch", "FAIL_TO_PASS", "PASS_TO_PASS", "license_name")
-    (home / "row.json").write_text(json.dumps({k: r[k] for k in keep}))
+    (home / "row.json").write_text(json.dumps({k: r[k] for k in KEPT}))
     (home / "pins.txt").write_text("\n".join(pins(r)))
     subprocess.run(["uv", "venv", "-q", "--python", r["install_config"]["python"], home / "venv"], check=True)
     # ready-built packages only, so no setup script of a stranger runs
@@ -70,9 +80,12 @@ def apply(patch, root):
     subprocess.run(["git", "apply", "--whitespace=nowarn", "-"], input=patch, cwd=root, text=True, check=True, capture_output=True, env={**os.environ, "GIT_CEILING_DIRECTORIES": str(Path(root).parent)})
 
 
+SANDBOX = "/usr/bin/sandbox-exec"
+
+
 def need_a_sandbox():
     """True when macOS can confine a command. Elsewhere nothing runs, unless the user says that this is a container made for it."""
-    if shutil.which("sandbox-exec"):
+    if Path(SANDBOX).exists():
         return True
     if os.environ.get("AGENT_TURBO_IN_CONTAINER") != "1":
         raise SystemExit("This runs code by strangers and there is no macOS sandbox here. Start it in a container without your files, keys or network, and set AGENT_TURBO_IN_CONTAINER=1 there.")
@@ -92,8 +105,8 @@ def jail(box, *more):
     if not need_a_sandbox():
         return []
     ok = " ".join(f'(subpath "{Path(p).resolve()}")' for p in (box, *more))
-    return ["sandbox-exec", "-p", f'(version 1)(allow default)(deny network*)(allow network* (local ip "localhost:*") (remote ip "localhost:*") (remote unix-socket))(deny file-write*)(allow file-write* {ok} (subpath "/dev"))'
-            f'(deny file-read* (subpath "{Path.home()}/Desktop") (subpath "{Path.home()}/Documents") (subpath "{Path.home()}/.ssh"))(allow file-read* {ok} (subpath "{(Path(HERE).parent)}"))']
+    return [SANDBOX, "-p", f'(version 1)(allow default)(deny network*)(allow network* (local ip "localhost:*") (remote ip "localhost:*") (remote unix-socket))(deny file-write*)(allow file-write* {ok} (subpath "/dev"))'
+            f'(deny file-read-data (subpath "{Path.home()}"))(allow file-read-data {ok} (subpath "{Path.home()}/.local/share/uv/python") (regex #"/venv/(bin|lib|pyvenv)"))']
 
 
 def confined(cmd, root, seconds):

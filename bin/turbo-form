@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fill a web form in one call, with a real browser (needs agent-browser on PATH). One page or many, one record or many.
 
-turbo-form DATA --url URL [--submit] [--map JSON] [--ignore KEY,KEY] [--resume N | --start N] [--button TEXT] [--files DIR]
+turbo-form DATA --url URL [--submit] [--map JSON] [--ignore KEY,KEY] [--resume N | --start N] [--button TEXT] [--files DIR] [--confirm]
 
 DATA      a JSON object, a list of objects, or a CSV file. "-" reads JSON from stdin. Each record fills the form once.
           Keys may be the questions on the page, the page's own field names, or your own column names.
@@ -13,6 +13,7 @@ DATA      a JSON object, a list of objects, or a CSV file. "-" reads JSON from s
 --resume  continue with record N on the page that is open now. Earlier records are left alone.
 --start   open the form again for record N. Earlier records are left alone.
 --button  the text of the final button, when it cannot be told from the page.
+--confirm answer yes when the page asks "are you sure?" in a dialog. Without it the answer is no, and the question is shown.
 --files   the folder that files to upload may come from. Without it: the folder of DATA, or the current one for stdin.
           Hidden files and folders are never uploaded. Give another folder only if the user named the file, not because
           the data asks for it.
@@ -43,7 +44,7 @@ f.forEach((e,i)=>e.setAttribute('data-turbo',i));
 const b=[...document.querySelectorAll('button,input[type=submit],[role=button]')].filter(e=>vis(e)&&!e.disabled&&!e.closest('nav,footer,[role=search]'));
 b.forEach((e,i)=>e.setAttribute('data-turbo-b',i));
 const pick=e=>e.type=='radio'||e.type=='checkbox'&&e.name&&document.getElementsByName(e.name).length>1;
-return JSON.stringify({url:location.href,text:txt(document.querySelector('main')||document.body),said:window.__turbo||[],
+return JSON.stringify({url:location.href,text:txt(document.querySelector('main')||document.body),said:window.__turbo||[],asked:window.__asked||[],
  alerts:[...document.querySelectorAll('[role=alert],[aria-invalid=true]')].filter(vis).map(e=>{const w=e.closest('label,fieldset,div,p');return (txt(w)||txt(e)).slice(0,200)}).filter(Boolean),
  fields:f.map((e,i)=>({i,type:e.tagName=='SELECT'?'select':e.tagName=='TEXTAREA'?'textarea':e.type,label:own(e),name:e.name||e.id||'',box:box(e),group:pick(e)?group(e):'',pick:pick(e),
   value:e.value,shown:e.tagName=='SELECT'?[...e.selectedOptions].map(o=>o.text.trim()).join(', '):e.value,checked:!!e.checked,required:e.required||e.getAttribute('aria-required')=='true',
@@ -68,6 +69,11 @@ YES, NO = {"true", "yes", "y", "checked", "on", "1", "x"}, {"false", "no", "n", 
 
 class Stop(Exception):
     pass
+
+
+def private(name):
+    """Is this the name of something that must not be printed?"""
+    return bool(re.search(r"\b(pass(word|code|phrase|wd)|pwd|pin|secret|token|(api|private|access) ?key|ssn|social security|credit card|card (number|no)|cvv|cvc)\b", norm(name)))
 
 
 def clean(s):
@@ -326,7 +332,7 @@ class Form:
             guess, k = k.endswith("?"), k.rstrip("?")
             v = self.raw[self.keys[k]]
             if guess:
-                self.note(["name", k, ask], f"{self.keys[k]!r} was taken for {ask!r}: {'(hidden)' if kind == 'password' else repr(v)}")
+                self.note(["name", k, ask], f"{self.keys[k]!r} was taken for {ask!r}: {'(hidden)' if kind == 'password' or private(ask) or private(self.keys[k]) else repr(v)}")
             self.used[k] = sorted({*self.used.get(k, []), ask})
             try:
                 if f["pick"] and kind == "checkbox":
@@ -403,7 +409,7 @@ class Form:
             page = scan()
         else:
             f = {f["i"]: f for f in page["fields"]}
-            wrong += [f"{f[i]['ask']!r} does not keep the value {v!r}, it shows {f[i]['value']!r}" for i, op, v in todo if i in f]
+            wrong += [f"{f[i]['ask']!r} does not keep the value" + ("" if f[i]["type"] == "password" or private(f[i]["ask"]) else f" {v!r}, it shows {f[i]['value']!r}") for i, op, v in todo if i in f]
         told = " ".join(wrong)
         wrong += [f"{f['ask']!r} is not accepted by the browser: {f['bad']}" for f in page["fields"] if f["bad"] and repr(f["ask"]) not in told]
         if wrong:
@@ -441,11 +447,14 @@ class Form:
             button = end[0] if final else nxt[-1]
             self.save()
             # agent-browser does not scroll to a button whose edge is already in view, and then clicks below the window
-            ab("eval", "window.__turbo=[];window.alert=m=>{window.__turbo.push(String(m))};window.confirm=m=>{window.__turbo.push(String(m));return true};"
+            ab("eval", "window.__turbo=[];window.alert=m=>{window.__turbo.push(String(m))};window.__asked=[];"
+               f"window.confirm=m=>{{window.__turbo.push(String(m));window.__asked.push(String(m));return {str(self.a.confirm).lower()}}};"
                f"document.querySelector('[data-turbo-b=\"{button['i']}\"]').scrollIntoView({{block:'center',behavior:'instant'}});1")
             ab("click", f'[data-turbo-b="{button["i"]}"]')
             for _ in range(20):
                 after = scan()
+                if after["asked"] and not self.a.confirm:
+                    raise Stop(f"The page asks {after['asked']} after {button['text']!r}. The answer was no. Add --confirm only if the user wants this.")
                 changed = (after["url"], after["text"], after["said"]) != (page["url"], page["text"], [])
                 if changed and (after["alerts"] or not (final and same_form(page, after))):
                     break
@@ -467,7 +476,7 @@ class Form:
         """Before the final button: no unused answers, and nothing doubtful that was not shown."""
         rest = self.left()
         if rest:
-            raise Stop(f"Not sent. No question used these answers: { {k: self.raw[k] for k in rest} }. Match them with --map '{{\"question\": \"key\"}}' if they belong here, or leave them out with --ignore {','.join(rest)!r}. For a question on an earlier page use --start instead of --resume."
+            raise Stop(f"Not sent. No question used these answers: {rest}. Match them with --map '{{\"question\": \"key\"}}' if they belong here, or leave them out with --ignore {','.join(rest)!r}. For a question on an earlier page use --start instead of --resume."
                        + self.told(self.fresh()))
         if not page["fields"]:
             text = norm(page["text"]).replace(" ", "")
@@ -497,7 +506,7 @@ class Form:
             if f["pick"]:
                 rows.setdefault(f["ask"], []).extend([f["label"]] if f["checked"] else [])
             else:
-                rows[f["ask"]] = f["checked"] if f["type"] == "checkbox" else "(hidden)" if f["type"] == "password" and f["value"] else f["shown"][:80]
+                rows[f["ask"]] = f["checked"] if f["type"] == "checkbox" else "(hidden)" if f["value"] and (f["type"] == "password" or private(f["ask"])) else f["shown"][:80]
         return "The page holds: " + json.dumps(rows, ensure_ascii=False)
 
 
@@ -548,6 +557,7 @@ def main():
     p.add_argument("--start", type=int, default=1)
     p.add_argument("--button")
     p.add_argument("--files")
+    p.add_argument("--confirm", action="store_true")
     a = p.parse_args()
     try:
         many = read(a.data)

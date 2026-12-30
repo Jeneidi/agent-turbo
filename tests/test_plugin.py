@@ -67,11 +67,17 @@ class SandboxTests(unittest.TestCase):
     def test_nothing_runs_without_a_sandbox_unless_this_is_a_container(self):
         import issues
         from unittest.mock import patch
-        with patch.object(issues.shutil, "which", return_value=None):
+        with patch.object(issues, "SANDBOX", "/none"):
             with patch.dict(os.environ, {"AGENT_TURBO_IN_CONTAINER": ""}), self.assertRaises(SystemExit):
                 issues.confined(["true"], tempfile.gettempdir(), 5)
             with patch.dict(os.environ, {"AGENT_TURBO_IN_CONTAINER": "1"}):
                 self.assertEqual(issues.jail("/tmp"), [])
+
+    def test_an_issue_that_changed_is_refused(self):
+        import issues
+        row = dict.fromkeys(issues.KEPT, "x") | {"requirements": "", "repo": "a/b"}
+        with tempfile.TemporaryDirectory() as d, self.assertRaisesRegex(SystemExit, "not the issue"):
+            issues.prepare("urllib3__urllib3-3150", d, row)
 
     @unittest.skipUnless(shutil.which("sandbox-exec"), "needs macOS")
     def test_tests_by_strangers_get_no_variables_and_write_only_to_their_folder(self):
@@ -121,6 +127,18 @@ class SiteTests(unittest.TestCase):
                 got = urllib.request.urlopen(r, timeout=10).read().decode()
                 self.assertIn("&lt;img", got)
                 self.assertNotIn("<img", got)
+            site.kill(); site.wait()
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "form.json").write_text(json.dumps({"page": "<script>1</script>"}))
+            site = subprocess.Popen([sys.executable, ROOT / "bench/site.py", str(port), Path(d, "form.json"), Path(d, "db.json")])
+            self.addCleanup(lambda: (site.kill(), site.wait()))
+            for _ in range(20):
+                try:
+                    got = urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5)
+                    break
+                except OSError:
+                    time.sleep(.2)
+            self.assertIn("default-src 'none'", got.headers["Content-Security-Policy"])
 
 
 class HelperTests(unittest.TestCase):
@@ -319,13 +337,23 @@ class FormBrowserTests(unittest.TestCase):
         url = (self.box / "p.html").as_uri()
         full = {"Name": "Ada", "Visit": "Feb 1, 2027", "Billing city": "Rome", "Shipping city": "Oslo"}
         out = self.form({**full, "I have allergies": True, "Totally unknown key": "xyz"}, "--url", url, "--submit")
-        self.assertIn("Not sent. No question used these answers: {'Totally unknown key': 'xyz'}", out)
+        self.assertIn("Not sent. No question used these answers: ['Totally unknown key']", out)
+        self.assertNotIn("xyz", out)
         out = self.form({**full, "I have allergies": True}, "--url", url, "--submit")
         self.assertIn('Done [["n","Ada"],["a","on"],["d","2027-02-01"]', out)
         self.assertIn('["x","Rome"],["y","Oslo"]', out)
         self.assertIn("no answer for 'Card', left empty", out)
         out = self.form(full, "--url", url, "--submit")
         self.assertIn("no answer for 'I have allergies', left unticked", out)
+
+    def test_a_question_in_a_dialog_is_answered_only_when_told(self):
+        (self.box / "p.html").write_text("""<title>t</title><main><form onsubmit="event.preventDefault();if(confirm('Delete the account?'))document.querySelector('main').innerHTML='Gone'">
+            <label>Name<input name=n></label><button>Submit</button></form></main>""")
+        url = (self.box / "p.html").as_uri()
+        out = self.form({"Name": "Ada"}, "--url", url, "--submit")
+        self.assertIn("The page asks ['Delete the account?']", out)
+        self.assertNotIn("SUBMITTED", out)
+        self.assertIn("SUBMITTED. The page said: ['Delete the account?']. Result page: Gone", self.form({"Name": "Ada"}, "--submit", "--resume", "1", "--confirm"))
 
     def test_a_button_on_the_edge_of_the_window_is_pressed(self):
         (self.box / "p.html").write_text("""<title>t</title><main><form onsubmit="event.preventDefault();document.querySelector('main').innerHTML='Saved'"><label>Name<input name=n></label>
