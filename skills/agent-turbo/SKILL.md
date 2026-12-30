@@ -5,14 +5,25 @@ description: Use when working through many tool calls, or when writing subagent 
 
 # Agent Turbo
 
-Every request sends the whole conversation again, so the number of requests decides the cost. Use as few as the work allows, and keep every check.
+Be efficient: use as few tokens, thoughts and tool calls as you can while still doing the task correctly. Every request sends the whole conversation again. Most tasks need three: look, change and check, report.
 
-1. **First call: look and try.** Print the size and start of every file the task names (`wc -c FILES; head -c 1500 FILES`, with patterns such as `conf/*/*` for a folder), and in the same command already run your first attempt: the script that computes the answers or lists every problem. The task usually says enough to write it. A call that only looks is a wasted request.
-2. **Second call: finish everything.** One script makes all the changes, writes every result file, checks them and prints the proof. When a text must mention results, let the script fill in the numbers instead of writing the text afterwards. When a step may fail, add the command that shows why. Join dependent steps with `&&` so a failure stops the rest.
-3. **Loop over similar items.** Handle all of them in one script that checks each one and stops at the first surprise.
-4. **Start, wait and look in one call.** `turbo-watch -- STATUS` repeats a status command until its output stops changing and prints it once, so never run a status command by hand to see progress. Put the start before it and the logs and config of everything that failed behind it: `./deploy start && turbo-watch -- ./deploy status; for s in $(./deploy status | awk '/failed/{print $1}'); do ./deploy logs $s | tail -5; cat conf/$s.*; done`. Then fix everything in one script, restart, watch again and write the report in that same call. `--until 'REGEX'` stops earlier, at a line you know will come.
-5. **Fill web forms with `turbo-form DATA --url URL --submit`, not page by page.** It drives agent-browser through every page, for every record. DATA is the JSON or CSV file you were given, as it is: do not rename its columns, open the page or read the help first. For facts in prose, write a JSON file with one object per record. It never sends anything doubtful. It stops, lists every question it could not answer with the options, and keeps the page open: add `--map '{"question": "column"}'`, correct the data or `--ignore` a column that does not belong, and go on with `--resume N`. The result page of each record is printed. Use agent-browser directly only for what it cannot do.
-6. **Start Python test failures with `turbo-test`.** It takes the same arguments as pytest and needs nothing read first. On failure it prints each distinct error and the source of the functions most linked to the failures, with line numbers, marking the lines that follow the failures, so you can usually fix from that one output. The output is already short: do not cut it with `head`, `tail` or `grep`. The printed source is current: do not read it again. Fix everything and test again in one Bash call: a `python3` script that does `assert s.count(old) == 1` and `s.replace(old, new)` for each fix, then the full test command.
-7. **Print only what you need.** Filter and count instead of printing whole files or logs.
-8. **Keep the proof.** Finish with one real check of the end state, and write the result file in the same call. Trust that check if nothing changed after it. Report a missing confirmation as unverified. After a timeout, look whether the action took effect before you retry.
-9. **Brief workers fully.** Name the files, commands and limits they need, so they do not have to search. Give related steps to one worker. Never include secrets in a brief: name where the credential lives.
+1. **Look once.** In one call print what the task names: text and code whole (`head -c 15000`), data and logs only their size and first lines. When a script can already compute the answer or list every problem, run it in that same call.
+2. **Find code with `turbo-find NAME WORD...`** instead of grep and reading: the names and rare words of the task. It prints the source that fits best, what that source uses, and the tests that fit.
+3. **Change and check in one call.** `turbo-edit` applies exact edits in any number of files, or none if one does not fit. Behind it run the example of the task and the tests of the changed code. An empty SEARCH part makes a new file.
+   ```
+   turbo-edit <<'END' && python -m pytest -q tests/test_it.py 2>&1 | tail -8
+   path/to/file.py
+   <<<<<<< SEARCH
+   old lines, exact, just enough to find the place
+   =======
+   new lines
+   >>>>>>> REPLACE
+   END
+   ```
+   For data and config files write one script that makes all changes, writes every result file and prints the proof.
+4. **Start Python test failures with `turbo-test`** and the arguments of pytest, before reading anything. It prints each error and the source of the functions most linked to the failures.
+5. **Wait with `turbo-watch -- STATUS`.** It repeats a status command until its output stops changing, or until a line matches `--until 'REGEX'`, and prints it once. In the same call, start the work before it and collect what you need to know about failures after it.
+6. **Fill web forms with `turbo-form DATA --url URL --submit`.** DATA is the JSON or CSV file you were given, as it is (for facts in prose, write a JSON file with one object per record). Do not open the page first. It fills every page for every record, sends nothing doubtful, and says how to go on when it stops.
+7. **Keep the proof.** Finish with one real check of the end state, in the same call as the last change, and trust it if nothing changed after it. Report a missing confirmation as unverified. After a timeout, look whether the action took effect before you retry.
+8. **Brief workers fully:** the files, commands and limits they need. Give work that needs only a shell and files to the `agent-turbo:worker` agent: it starts with far less context than a general one. Never include secrets in a brief: name where the credential lives.
+9. **Report in two or three lines.**

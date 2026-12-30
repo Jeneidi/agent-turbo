@@ -1,7 +1,7 @@
 {
   "name": "agent-turbo",
-  "version": "3.0.0",
-  "description": "Finish the same agent work in fewer requests. One rule set for every session and subagent, plus one-call helpers for web forms, failing tests and waiting.",
+  "version": "4.0.0",
+  "description": "Finish the same agent work for fewer tokens. A lean worker agent, one-call helpers for finding and editing code, failing tests, waiting and web forms, and one short rule set for every session and subagent.",
   "author": {
     "name": "Mohammad Jeneidi"
   }

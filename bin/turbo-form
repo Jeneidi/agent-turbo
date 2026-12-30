@@ -125,8 +125,15 @@ def all_in(a, b):
     return all(any(alike(x, y) for y in b) for x in a)
 
 
+def turned(s):
+    """True for a question that asks the opposite, such as 'Do not send me the newsletter'."""
+    return bool(re.search(r"\b(not|never|don ?t|no longer|opt(ed)? out|unsubscribe|without|decline|refuse)\b", norm(re.sub("['\u2019]", "", str(s)))))
+
+
 def overlap(a, b):
-    """How far the shorter name is contained in the longer one: 0 when a word of the shorter one is missing."""
+    """How far the shorter name is contained in the longer one: 0 when a word of the shorter one is missing, or when only one of them says not."""
+    if turned(a) != turned(b):
+        return 0
     first = ["".join(w[0] for w in norm(t).split()) for t in (a, b)]         # mrn is medical record number
     for one, letters in ((a, first[1]), (b, first[0])):
         if 3 <= len(norm(one)) <= 5 and norm(one) in letters:
@@ -219,7 +226,7 @@ class Form:
     def find(self, f, page):
         """The data key for one question: the same words, the page's own field name, a given map, or the one similar name."""
         ask = f["ask"]
-        names = [norm(ask), norm(re.sub(r"\(.*?\)", "", ask)), norm(f["name"])]
+        names = [norm(ask), norm(re.sub(r"\(.*?\)", "", ask))] + [norm(f["name"])] * (turned(ask) == turned(re.sub(r"[_-]", " ", f["name"])))
         choice = f["pick"] or f["options"]
         wrong = lambda k: choice and self.values(k) and not self.fits(k, f, page) and any(self.fits(x, f, page) for x in self.keys if self.used.get(x, [ask]) == [ask])
         for n in names:

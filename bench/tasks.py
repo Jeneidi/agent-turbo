@@ -2,12 +2,13 @@
 import ast, collections, csv, json, os, random, re, shutil, subprocess, sys
 from pathlib import Path
 
-import webforms
+import issues, webforms
 
 HERE = Path(__file__).resolve().parent
 
 # dev: used freely for tuning. It includes the final tasks of version 2, which are spent. final: no model has seen these before the plugin was frozen.
-SPLIT = {"dev": {"repair": ["semver", "sortedcontainers", "tomli", "semver2", "sortedcontainers2", "tomli2", "more-itertools", "inflection", "tabulate", "parse", "cachetools", "sqlparse", "mistune", "xmltodict"],
+SPLIT = {"dev": {"issue": ["mozilla__bleach-740", "Fatal1ty__mashumaro-189", "streamlink__streamlink-5484", "alanmcruickshank__sqlfluff-336", "kinegratii__borax-21", "dalito__ucumvert-25", "burnash__gspread-1299", "joke2k__faker-1754", "pre-commit__pre-commit-hooks-944", "encode__uvicorn-1782", "googleapis__python-bigquery-1999", "thesimj__envyaml-10"], "exercise": ["bowling", "grep", "poker", "transpose"],
+                 "repair": ["semver", "sortedcontainers", "tomli", "semver2", "sortedcontainers2", "tomli2", "more-itertools", "inflection", "tabulate", "parse", "cachetools", "sqlparse", "mistune", "xmltodict"],
                  "logs": ["Linux", "HealthApp", "Proxifier", "Apache", "OpenSSH", "HDFS", "Hadoop", "Zookeeper", "Spark", "BGL", "Thunderbird", "OpenStack", "HPC"],
                  "webform": ["E11", "E12", "D12", "F11", "F12", "G13"],
                  "wizard": ["job", "library", "clinic", "shipping", "event", "expense", "rental"],
@@ -606,6 +607,39 @@ def build_webform(name, w, data, port=0):
 
 def check_webform(name, w, data):
     return webforms.check(name, w, data)
+
+
+# ---------- issue: a real GitHub issue in a real project, the project's own later tests are the check ----------
+def build_issue(name, w, data):
+    shutil.copytree(Path(data) / "issues" / name / "repo", w, dirs_exist_ok=True, symlinks=True)
+    r = issues.load(name, data)
+    tests = " ".join(f for f in sorted({t.split("::")[0] for t in r["FAIL_TO_PASS"] + r["PASS_TO_PASS"]}) if (w / f).exists()) or "PATH"
+    return ("Resolve this GitHub issue in the project in the current folder.\n\n<issue>\n" + r["problem_statement"].strip() + "\n</issue>\n\n"
+            "Change the source code so that the issue is solved and nothing else breaks. Hidden tests decide. Work from this source alone: do not look for another copy of the project, and there is no network. "
+            f"The related tests run with: python -m pytest -q {tests} (PYTHONPATH is already set). Other test files may need packages that are not installed here.")
+
+
+def check_issue(name, w, data):
+    return issues.check(name, w, data)
+
+
+# ---------- exercise: write a module from its description (Exercism, as collected by Aider), the published tests are the check ----------
+def build_exercise(name, w, data):
+    src = Path(data) / "polyglot/python/exercises/practice" / name
+    for f in src.glob("*.py"):
+        shutil.copy(f, w / f.name)
+    docs = [src / ".docs" / f for f in ("introduction.md", "instructions.md", "instructions.append.md")]
+    (w / "INSTRUCTIONS.md").write_text("\n".join(f.read_text() for f in docs if f.exists()))
+    mod = name.replace("-", "_")
+    return f"Implement {mod}.py as INSTRUCTIONS.md describes. {mod}_test.py must pass: python -m pytest -q {mod}_test.py. Do not edit the tests. Use only the standard library."
+
+
+def check_exercise(name, w, data):
+    src = Path(data) / "polyglot/python/exercises/practice" / name
+    test = name.replace("-", "_") + "_test.py"
+    shutil.copy(src / test, w / test)
+    r = subprocess.run([f"{data}/venv/bin/python", "-m", "pytest", "-q", "-p", "no:cacheprovider", test], cwd=w, capture_output=True, text=True, timeout=120)
+    return r.returncode == 0, r.stdout[-200:]
 
 
 def build(tid, w, data, port=0):

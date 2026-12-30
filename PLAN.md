@@ -1,84 +1,82 @@
-# Benchmark plan, version 3
+# Benchmark plan, version 4
 
-Written and committed together with the plugin, before the final tasks existed.
+Written and committed together with the plugin, before the final tasks were built. Nothing in the plugin changes after this commit.
 
 ## Question
 
-Does Agent Turbo 3 let Claude Code finish the same work for fewer tokens, without passing fewer tasks?
+Does Agent Turbo 4 let Claude Code finish ordinary work for fewer tokens and at a lower cost, without passing fewer tasks?
 
 ## Why there is a new plan
 
-Version 2 reported 56% fewer tokens. A review showed that this number leaned on the benchmark, so it is withdrawn:
+Version 3 reported 64% fewer tokens. The runs were sound, but a review found two faults in what was said about them:
 
-* The form data used the exact words of the form's labels. The form helper only worked with such data. All forms came from one generator.
-* The helper silently left out an answer that matched no question. It now stops and asks.
-* The hook that attached files skipped Read deny rules. A hook cannot see every permission rule, so it was removed. So were the output diffs, which saved 0.1% on past sessions.
+* 76% of the tokens saved came from web forms. On ordinary coding tasks that the author had not seen, the reviewer measured 26%, and the cost was no lower than with a one-line "be efficient" prompt. So the main measure now leaves web forms out, and most tasks are coding tasks by other people.
+* The rule for `turbo-watch` held a worked example with the shape of the benchmark's own rollout tool, and that example did most of the work. It is gone. The final rollouts use a new tool that does not exist yet at this commit.
 
-Reading the version 2 final runs to fix these points spent that final set. Its tasks are development tasks now. Version 3 needs new ones.
+The plugin changed, so the final tasks of version 3 are spent. None of them is used again.
+
+## What changed in the plugin
+
+* A `worker` agent that starts with a short prompt and four tools. Every request carries the system prompt and the tool list, so this saves on each one.
+* `turbo-find` (find the code for a task in one call) and `turbo-edit` (several exact edits in one call, all or none).
+* Rules cut by a quarter, without the rollout example.
+* `turbo-form` no longer matches a question that says "not" to a column that does not.
 
 ## Tasks
 
-Development: `SPLIT["dev"]` in `bench/tasks.py`. It holds the earlier final sets. Used freely for tuning.
+Development: `SPLIT["dev"]` in `bench/tasks.py`. It holds the spent final sets. Used freely for tuning.
 
-Final: made after this commit, by these rules, and the plugin is not touched again.
+Final: built after this commit by these rules.
 
-| Family | New final tasks | Pass check |
-| --- | --- | --- |
-| webform (10) | Form pages and records by other people (FormFactory, arXiv 2506.01520), none opened during development. A seeded draw of 10 from the 13 usable pages (A11, B11, B12, B14, C11, C12, C13, D11, E13, F13, G12, H11, H12) | What the server received equals the published record, and the reference codes |
-| wizard (5) | Multi-page forms of five new kinds. A model that never hears of the plugin writes the forms | What the server received equals the record, and the codes |
-| logs (10) | Questions about ten public log or data files that no earlier task used | Exact computed answers |
-| repair (10) | Two seeded one-operator bugs in each of ten packages that no earlier task used | The package's own full test suite, restored from the original |
-| ops (10) | 5 rollouts with new kinds of faults, 5 config clean-ups with 5 different new policies | Final state and report |
+| Family | Tasks | Where they come from | Pass check |
+| --- | --- | --- | --- |
+| issue | 19 | Real GitHub issues in 19 real projects, from SWE-rebench (people other than the author). Drawn by script in a seeded order, one per project: permissive licence, 2020 or later, rated by the dataset as clear and well tested, ready-made packages for this machine, and the published fix must turn the failing tests green here. Two that passed the script are left out, because their projects were used in development (sqlfluff, sqlparse). Only the ids have been seen | The project's own later tests, hidden from the agent |
+| exercise | 6 | Write a module from its description: Exercism, as collected for the Aider benchmark. Seeded draw from the 30 that development did not use | The published tests |
+| everyday | up to 10 | The ten tasks that the reviewer of version 3 wrote to test its claim. The author knows their titles and version 3's average result, not their content | The reviewer's checks |
+| repair | 6 | Two seeded one-operator bugs in each of six new packages | The package's own tests |
+| logs | 6 | Questions about six public files that no earlier task used | Exact computed answers |
+| deploy | 5 | Simulated rollouts with a new tool: other commands, other output, other config format, other report | Final state and report |
+| forms | 8 | The two FormFactory pages that are left (H11, H12), and six new multi-page forms written by a model that never hears of the plugin | What the server received |
 
-Form data comes as a CSV or JSON file with foreign column names, or as the letters that FormFactory publishes with its records. A model that saw only the list of questions, and no form, chose the column names. A seeded draw picks the shape for each page.
-
-`bench/oracle.py` must show that every final task is solvable and that an untouched workspace fails, before any model runs on it. A task that fails this is replaced by the same rule. No task is replaced after a model has run on it.
+`bench/oracle.py` must show that every final task is solvable and that an untouched folder fails, before a model runs on it. A task that fails this is dropped or replaced by the next one of the same rule. After a model has run on a task it is not replaced.
 
 ## Arms
 
-* `none`: no plugin.
-* `efficient`: one line at session start: be efficient, use few tokens and tool calls. The best simple rival.
-* `v2`: the version that was withdrawn.
-* `v3`: this version.
+* `none`: Claude Code as it is.
+* `efficient`: one line at session start: be efficient, use few tokens and tool calls.
+* `trimmed`: the same line, and `--tools Bash,Read,Edit,Write`. This is the best that a user can do by hand in one minute, and the rival to beat.
+* `v4`: the plugin, started with its worker agent.
 
-Same prompt, same tools, fresh folder, random order, 2 repeats, Claude Haiku 5.5, 300 seconds per run.
+Same prompt, fresh folder, random order, 2 repeats, Claude Haiku 5.5, 600 seconds per run. `efficient` runs once per task, because `trimmed` is the stronger rival.
 
-Equal rules for every arm, as before: background commands and web tools are off; repair runs cannot read another copy of the package; a run that looks for the answer (another package copy, the server's records, the rollout tool's own files) counts as failed; a run without a final result event counts as failed; a run during which the computer slept is repeated.
+Equal rules for every arm: background commands and web tools are off. Runs with other people's code cannot read another copy of it, the benchmark's data or personal folders. A run that looks for the answer counts as failed, and so does a run without a final result event. A run during which the computer slept is repeated.
 
 ## Measures
 
-Primary: tokens per passed task, `none` against `v3`. Tokens are everything the model was sent and wrote: input, cache writes, cache reads and output. Failed runs count towards the amount spent.
+Primary: tokens per passed task on everything except web forms, `none` against `v4`. Tokens are everything the model was sent and wrote. Failed runs count towards the amount spent.
 
-Interval: 95% bootstrap over whole tasks with their repeats. A second interval resamples related groups, because the wizard, rollout and policy tasks share code.
+Second: listed cost per passed task, same tasks.
 
-Win: both intervals stay above 20%, and `v3` passes at most 2 runs fewer than `none` out of 90.
+Interval: 95% bootstrap over whole tasks with their repeats. A second interval resamples related groups, because the rollouts share one template.
 
-Also reported, whatever they show: listed cost, requests, output tokens and seconds; the saving when every task counts the same; the saving without forms; pass counts per family; `v3` against `efficient` and `v2`.
+Win: both intervals for tokens stay above 25%, the interval for cost stays above zero, `v4` also beats `trimmed` on tokens with an interval above zero, and `v4` passes at most 3 runs fewer than `none`.
+
+Also reported, whatever they show: the web forms; every family on its own; the saving when every task counts the same; requests, output tokens and seconds.
 
 ## Which part does the work
 
-The full plugin with one part taken out, 2 repeats, compared with the full plugin on the same tasks:
+The full plugin with one part taken out, compared with the full plugin on the same tasks:
 
-* `v3-form`, `v3-test`, `v3-watch`: without that helper and its rule, on the form, repair and rollout tasks.
-* `v3-rules`: without the general rules, on all tasks.
+* `v4-worker` (the plugin in a normal session) and `v4-rules`: on all tasks except forms, once.
+* `v4-code` (without `turbo-find` and `turbo-edit`): issue, exercise and everyday, twice.
+* `v4-test`, `v4-watch`, `v4-form`: repair, deploy and forms, twice.
 
-No part is credited unless its interval stays above zero.
+A part is called useful only if its interval stays above zero.
 
 ## Second model
 
-Claude Sonnet 5.6, `none` against `v3`, the final tasks once each. Secondary.
-
-## Corrections during the final run
-
-Written and committed after about 200 of 510 runs, from reading failed runs of all arms, before any saving was computed. The plugin stays as it was. Four mistakes were in the benchmark:
-
-* Three form pages mark a file as required with a star in the label, not in the HTML. The records had no such file, so an agent that stopped and asked was counted as failed. C12 and C13 now come with the file. C11 also has a required box to tick that no published record answers, so it is replaced by B11, the first unused page.
-* A computed number written as `222.0` counted as wrong when 222 was expected. Equal numbers are equal now.
-* A curly quote typed as a straight one counted as wrong in form text. It does not matter now.
-* D11 is the only page with letters. An answer in the letter's own, longer sentence counted as wrong. The published answer must now appear in what was sent.
-
-The three pages run again in every arm. All other form and log runs are graded again from their saved output, for every arm. The saved rows keep the first grade (`ok_first`) and the runs that were replaced (`void`), and the README gives the main result under both gradings.
+Claude Sonnet 5.6, `none` against `v4`, all tasks except forms, once each. Secondary.
 
 ## One look
 
-If the plugin changes after a final run, that run is spent and new tasks are needed. Spend cap: $30 at list price for all of version 3.
+If the plugin changes after a final run, that run is spent and new tasks are needed. Spend cap for version 4: $30 at list price.

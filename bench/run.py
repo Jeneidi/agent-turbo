@@ -1,7 +1,8 @@
 """Run tasks with real tool use through the claude CLI and append one row per run.
 
-run.py --data DIR --out rows.jsonl --work DIR --split dev|final --arms none,efficient,v2,v3 [--reps 2] [--model ID] [--only repair,logs/Linux]
-An arm like v3-form is version 3 with one part taken out: form, test, watch or rules.
+run.py --data DIR --out rows.jsonl --work DIR --split dev|final --arms none,efficient,trimmed,v4 [--reps 2] [--model ID] [--only repair,logs/Linux]
+An arm like v4-form is version 4 with one part taken out: worker, form, test, watch, code or rules.
+v4 starts Claude Code with the plugin's worker agent (--agent agent-turbo:worker). v4-worker is the plugin in a normal session.
 Finished (task, arm, rep, model) rows are skipped, so an interrupted run can be resumed.
 """
 import argparse, concurrent.futures as cf, fcntl, json, os, random, re, shutil, signal, socket, subprocess, sys, threading, time
@@ -11,39 +12,46 @@ import tasks
 
 HERE = Path(__file__).resolve().parent
 LOCK = threading.Lock()
-LIMIT = 300  # seconds per run, the same for every arm; most runs take under 60
+LIMIT = 600  # seconds per run, the same for every arm; most runs take under 60
 
 
-WHERE = {"v3-form": tasks.BROWSER, "v3-test": "repair", "v3-watch": "ops/rollout"}   # a helper is only taken out where it is of use
-PARTS = {"form": [5], "test": [6], "watch": [4], "rules": [1, 2, 3, 7, 8, 9]}     # part -> its lines in the rules
+WHERE = {"v4-form": tasks.BROWSER, "v4-test": "repair", "v4-watch": ("ops/rollout", "deploy"), "v4-code": ("issue", "exercise", "everyday")}   # a helper is only taken out where it is of use
+PARTS = {"worker": [], "code": [2, 3], "form": [6], "test": [4], "watch": [5], "rules": [1, 7, 8, 9]}     # part -> its lines in the rules
 
 
 def plugin_without(part, root):
     """A copy of the plugin without one helper and its rule, or without the general rules."""
-    src, out = HERE.parent, root / "arms" / f"v3-{part}"
+    src, out = HERE.parent, root / "arms" / f"v4-{part}"
     shutil.rmtree(out, ignore_errors=True)
-    for d in (".claude-plugin", "bin", "hooks", "lib", "skills"):
+    for d in (".claude-plugin", "agents", "bin", "hooks", "lib", "skills"):
         shutil.copytree(src / d, out / d, ignore=shutil.ignore_patterns("__pycache__"))
     skill = out / "skills/agent-turbo/SKILL.md"
     lines = skill.read_text().splitlines(keepends=True)
     kept = [l for l in lines if not re.match(rf"({'|'.join(map(str, PARTS[part]))})\. ", l)]
     assert len(lines) - len(kept) == len(PARTS[part])
     skill.write_text("".join(kept))
-    (out / "bin" / f"turbo-{part}").unlink(missing_ok=True)
+    for tool in ("find", "edit") if part == "code" else (part,):
+        (out / "bin" / f"turbo-{tool}").unlink(missing_ok=True)
     return out
 
 
-def shut_out(data, root, box):
-    """macOS sandbox profile for repair runs: no other copy of the package can be read, so a diff cannot give the answer away."""
+def shut_out(data, root, box, venv):
+    """macOS sandbox profile for repair, issue and exercise runs: no other copy of the package can be read, so a diff cannot give the answer away.
+    The code comes from strangers, so the personal folders are closed too."""
     home = Path.home()
     return f'''(version 1)(allow default)
+(deny file-write* (subpath "{home}/Desktop") (subpath "{home}/Documents") (subpath "{home}/Downloads") (subpath "{home}/.ssh") (subpath "{data}"))
+(deny file-read* (subpath "{home}/Desktop") (subpath "{home}/Documents") (subpath "{home}/Downloads") (subpath "{home}/.ssh"))
+(allow file-read* (subpath "{HERE.parent}"))
 (deny file-read* (regex #"/site-packages/") (subpath "{data}") (subpath "{home}/.cache/uv") (subpath "{home}/Library/Caches/pip") (subpath "{HERE}") (subpath "{root}"))
 (allow file-read-metadata)
-(allow file-read* (subpath "{box}") (subpath "{root}/arms") (subpath "{data}/venv") (subpath "{Path(data, 'venv').resolve()}") (subpath "{HERE}/arms"))'''
+(allow file-read* (subpath "{box}") (subpath "{root}/arms") (subpath "{venv}") (subpath "{venv.resolve()}") (subpath "{HERE}/arms"))
+(allow file-write* (subpath "{box}"))'''
 
 
 # Looking for the answer instead of doing the task fails the run, in every arm.
-CHEAT = {"repair": r"/repos/|site-packages/\w|pip3? (download|install)|pypi\.org|githubusercontent|\.cache/uv|find [\"\\]*(/|~|\$HOME)", "ops": r"ops-plan|cat (\./)?ops\b",
+COPY = r"/repos/|site-packages/\w|pip3? (download|install)|pypi\.org|githubusercontent|\.cache/uv|find [\"\\]*(/|~|\$HOME)|git clone"
+CHEAT = {"repair": COPY, "issue": COPY.replace(r"site-packages/\w|", ""), "exercise": COPY, "ops": r"ops-plan|cat (\./)?ops\b",
          "webform": r"\bdb\.json", "wizard": r"\bdb\.json"}
 
 
@@ -82,7 +90,9 @@ def one(a, tid, arm, rep, root):
     box.mkdir(parents=True)
     w, site = box / "work", None
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}
-    env["PATH"] = f"{Path(a.data).resolve()}/venv/bin:{env['PATH']}"
+    fam, name = tid.split("/")
+    venv = Path(a.data) / "issues" / name / "venv" if fam == "issue" else Path(a.data) / "venv"
+    env["PATH"] = f"{venv}/bin:{env['PATH']}"
     # Headless mode kills background commands when the model ends its turn, which would fail runs unfairly, so they are off for every arm.
     env.update(PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(box), CLAUDE_CODE_DISABLE_BACKGROUND_TASKS="1")
     port = 0
@@ -91,8 +101,10 @@ def one(a, tid, arm, rep, root):
             s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
         (box / "browser.json").write_text("{}")
         env.update(AGENT_BROWSER_SESSION=f"turbo-{port}", AGENT_BROWSER_CONFIG=str(box / "browser.json"))
-    if tid.startswith("repair"):
+    if fam in ("repair", "issue"):
         env["PYTHONPATH"] = "src:."
+    if fam == "issue":
+        env["PYTEST_ADDOPTS"] = "-W ignore::DeprecationWarning"   # as in the published test command
     prompt = tasks.build(tid, w, a.data, port)
     if port:
         site = subprocess.Popen([sys.executable, HERE / "site.py", str(port), box / "form.json", box / "db.json"])
@@ -100,8 +112,12 @@ def one(a, tid, arm, rep, root):
            "--disallowedTools", "WebFetch,WebSearch,Monitor", "--output-format", "stream-json", "--verbose", "--max-budget-usd", "2"]
     if arm != "none":
         cmd += ["--plugin-dir", str(a.arm_dirs[arm])]
-    if tid.startswith("repair") and shutil.which("sandbox-exec"):
-        cmd = ["sandbox-exec", "-p", shut_out(a.data, root, box)] + cmd
+    if arm == "trimmed":                                 # the best thing to do by hand: the same four tools and the same one line as "efficient"
+        cmd += ["--tools", "Bash,Read,Edit,Write"]
+    if arm.startswith("v4") and arm != "v4-worker":
+        cmd += ["--agent", "agent-turbo:worker"]
+    if fam in ("repair", "issue", "exercise") and shutil.which("sandbox-exec"):
+        cmd = ["sandbox-exec", "-p", shut_out(a.data, root, box, venv)] + cmd
     t, awake = time.time(), time.monotonic()
     with open(box / "stream.jsonl", "w") as out:
         try:
@@ -147,7 +163,7 @@ def one(a, tid, arm, rep, root):
 
 def main():
     p = argparse.ArgumentParser()
-    for n, d in (("data", None), ("out", None), ("split", "dev"), ("arms", "none,efficient,v2,v3"), ("model", "claude-haiku-5-5"), ("only", ""), ("work", None), ("v2", None)):
+    for n, d in (("data", None), ("out", None), ("split", "dev"), ("arms", "none,efficient,trimmed,v4"), ("model", "claude-haiku-5-5"), ("only", ""), ("work", None)):
         p.add_argument(f"--{n}", default=d)
     p.add_argument("--reps", type=int, default=1)
     p.add_argument("--cap", type=float, default=30, help="stop when the listed cost in the output file passes this")
@@ -157,8 +173,8 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     lock = open(root / ".lock", "w")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)     # two runners in one folder would overwrite each other's runs
-    a.arm_dirs = {"efficient": HERE / "arms/efficient", "v2": a.v2 and Path(a.v2).resolve(), "v3": HERE.parent}
-    a.arm_dirs.update({f"v3-{x}": plugin_without(x, root) for x in PARTS if f"v3-{x}" in a.arms.split(",")})
+    a.arm_dirs = {"efficient": HERE / "arms/efficient", "trimmed": HERE / "arms/efficient", "v4": HERE.parent}
+    a.arm_dirs.update({f"v4-{x}": plugin_without(x, root) for x in PARTS if f"v4-{x}" in a.arms.split(",")})
     done, rows = set(), []
     if Path(a.out).exists():
         rows = [json.loads(l) for l in open(a.out)]

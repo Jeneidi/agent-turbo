@@ -4,7 +4,8 @@
 turbo-watch [--until REGEX] [--every 2] [--settle 8] [--limit 100] -- COMMAND [ARGS...]
 
 Runs COMMAND again and again and prints only the last output.
-With --until it stops when REGEX matches a line. Without it, it stops when the output has not changed for --settle seconds.
+It stops when the output has not changed for --settle seconds. With --until it stops as soon as REGEX matches a line. A line that is
+there from the start says nothing about the end, so then it waits until the output is quiet as well.
 Exit code 0 when that happened, 3 when --limit seconds passed first.
 """
 import argparse, re, subprocess, sys, time
@@ -20,15 +21,17 @@ cmd = a.command[1:] if a.command[:1] == ["--"] else a.command
 if not cmd:
     p.error("no command given")
 start = changed = time.time()
-runs, last, end = 0, None, None
+runs, last, end, early = 0, None, None, False
 while not end:
     r = subprocess.run(cmd if len(cmd) > 1 else ["sh", "-c", cmd[0]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     runs, now = runs + 1, time.time()
     if r.stdout != last:
         last, changed = r.stdout, now
-    if a.until and a.until.search(last):
-        end = "matched " + repr(a.until.search(last)[0])
-    elif not a.until and now - changed >= a.settle:
+    hit = a.until and a.until.search(last)
+    early = early or runs == 1 and bool(hit)
+    if hit and not early:
+        end = "matched " + repr(hit[0])
+    elif (not a.until or hit) and now - changed >= a.settle:
         end = f"no change for {a.settle:g}s"
     elif now - start + a.every > a.limit:
         end = "NOT finished, limit reached"

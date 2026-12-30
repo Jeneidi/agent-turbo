@@ -18,7 +18,7 @@ class HookTests(unittest.TestCase):
     def test_main_session_and_workers_get_the_rules(self):
         for event in ("SessionStart", "SubagentStart"):
             text = self.hook(event)["additionalContext"]
-            self.assertIn(f"{ROOT}/bin/turbo-form", text)          # the full path works in a shell without the plugin on PATH
+            self.assertIn(f"{ROOT}/bin", text)                     # for a shell without the plugin on PATH
             self.assertNotIn("description:", text)
             for keep in ("one real check", "unverified", "Never include secrets"):
                 self.assertIn(keep, text)
@@ -74,6 +74,9 @@ class HelperTests(unittest.TestCase):
             self.assertEqual((r.returncode, r.stdout.splitlines()[0]), (0, "step 3"))
             r = self.watch("--every", "0.05", "--settle", "0.4", "--", count)
             self.assertEqual((r.returncode, r.stdout.splitlines()[0]), (0, "step 4"))
+            Path(d, "n").unlink()
+            r = self.watch("--until", "step [0-9]", "--every", "0.05", "--settle", "0.4", "--", count)      # a pattern that matches from the start
+            self.assertEqual((r.returncode, r.stdout.splitlines()[0]), (0, "step 4"))
 
     def test_watch_says_when_the_limit_was_reached(self):
         r = self.watch("--until", "never", "--every", "0.05", "--limit", "0.2", "--", "echo", "still going")
@@ -107,6 +110,60 @@ class HelperTests(unittest.TestCase):
             r = subprocess.run([ROOT / "bin/turbo-test", "-k", "fee"], cwd=d, env=env, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0)
             self.assertNotIn("Functions most linked", r.stdout)
+
+
+class CodeTests(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.d = Path(d.name).resolve()
+        (self.d / "shop").mkdir()
+        (self.d / "shop/cart.py").write_text("import re\n\nCODE_RE = re.compile('[a-z]+')\n\n\nclass Cart:\n    def total(self):\n        return 1\n\n    def apply_coupon(self, code):\n        return CODE_RE.match(code)\n")
+        (self.d / "shop/other.py").write_text("def ship(x):\n    return x\n")
+        (self.d / "ui.js").write_text("function showCoupon(code) {\n  return code;\n}\n")
+        (self.d / "test_cart.py").write_text("def test_coupon():\n    apply_coupon('A1')\n")
+
+    def run_in(self, tool, *a, text=""):
+        return subprocess.run([ROOT / "bin" / tool, *a], cwd=self.d, input=text, capture_output=True, text=True)
+
+    def test_find_prints_the_function_what_it_uses_and_the_test(self):
+        out = self.run_in("turbo-find", "coupon", "code", "nowhere").stdout
+        self.assertIn("not in the source: nowhere", out)
+        self.assertIn("tests that fit: test_coupon test_cart.py:1", out)
+        self.assertRegex(out, r"--- shop/cart.py:10 apply_coupon\n +10     def apply_coupon")
+        self.assertIn("ui.js:1 showCoupon", out)
+        self.assertRegex(out, r"--- shop/cart.py:3 CODE_RE.*\n +3 CODE_RE = ")
+        self.assertNotIn("def ship", out)
+
+    def edit(self, *blocks):
+        return self.run_in("turbo-edit", text="".join(f"{p}\n<<<<<<< SEARCH\n{a}=======\n{b}>>>>>>> REPLACE\n" for p, a, b in blocks))
+
+    def test_edit_changes_all_files_or_none(self):
+        cart, other = self.d / "shop/cart.py", self.d / "shop/other.py"
+        before = cart.read_text()
+        r = self.edit(("shop/cart.py", "        return 1\n", "        return 2\n"), ("shop/other.py", "    return y\n", "    return z\n"))
+        self.assertEqual((r.returncode, cart.read_text()), (1, before))
+        self.assertIn("the closest place is:\n    1 def ship(x):\n    2     return x", r.stderr)
+        r = self.edit(("shop/cart.py", "        return 1\n", "        return 2\n"), ("shop/other.py", "    return x\n", "    return z\n"), ("shop/new/a.txt", "", "hi\n"))
+        self.assertEqual((r.returncode, r.stdout), (0, "shop/cart.py:8 changed\nshop/other.py:2 changed\nshop/new/a.txt:1 changed\n"))
+        self.assertEqual((cart.read_text(), other.read_text(), (self.d / "shop/new/a.txt").read_text()), (before.replace("return 1", "return 2"), "def ship(x):\n    return z\n", "hi\n"))
+
+    def test_edit_refuses_what_is_unclear_or_outside(self):
+        (self.d / "two.txt").write_text("a\nb\na\n")
+        for block, say in ((("two.txt", "a\n", "c\n"), "occur 2 times, at lines 1, 3"), (("../x.txt", "", "c\n"), "outside the current folder"), (("two.txt", "", "c\n"), "the file exists"), (("no.txt", "a\n", "c\n"), "no such file")):
+            r = self.edit(block)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn(say, r.stderr)
+        self.assertEqual((self.d / "two.txt").read_text(), "a\nb\na\n")
+        self.assertIn("not closed", self.run_in("turbo-edit", text="two.txt\n<<<<<<< SEARCH\na\n").stderr)
+
+    def test_edit_keeps_line_ends_and_reports_broken_python(self):
+        (self.d / "w.txt").write_bytes(b"a\r\nb\r\n")
+        self.edit(("w.txt", "b\n", "c\nd\n"))
+        self.assertEqual((self.d / "w.txt").read_bytes(), b"a\r\nc\r\nd\r\n")
+        r = self.edit(("shop/other.py", "    return x\n", "    return (x\n"))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("SYNTAX ERROR in shop/other.py:2", r.stderr)
 
 
 def load_form():
@@ -151,6 +208,18 @@ class FormRuleTests(unittest.TestCase):
     def test_a_box_is_asked_for_when_a_yes_or_no_is_left_over(self):
         wrong = self.plan({"mktg": False}, {"label": "Send me the newsletter", "type": "checkbox"})[3]
         self.assertIn("newsletter", wrong[0])
+
+    def test_a_question_that_says_not_is_never_matched_by_itself(self):
+        """'newsletter: yes' must not tick 'Do not send me the newsletter'."""
+        for label, name in (("Do not send me the newsletter", ""), ("Don\u2019t send me the newsletter", "newsletter"), ("Unsubscribe from the newsletter", "nl")):
+            _, todo, _, wrong = self.plan({"newsletter": True}, {"label": label, "name": name, "type": "checkbox"})
+            self.assertEqual(todo, [], label)
+            self.assertIn("newsletter", wrong[0])
+        choice = {"label": "Status", "type": "select", "options": [("Not employed", "n"), ("Employed", "e")]}
+        self.assertEqual(self.plan({"status": "employed"}, choice)[1], [[0, "select", "e"]])
+        self.assertEqual(self.plan({"months": 24}, {"label": "Months", "type": "select", "options": [("12 months", "12"), ("24 months", "24")]})[1], [[0, "select", "24"]])
+        self.assertEqual(self.plan({"newsletter": True}, {"label": "Do not send me the newsletter", "type": "checkbox"}, map={"do not send me the newsletter": None})[1], [])
+        self.assertEqual(self.plan({"do_not_send_newsletter": True}, {"label": "Do not send me the newsletter", "type": "checkbox"})[1], [[0, "click", ""]])
 
     def test_two_equal_candidates_are_a_question_not_a_guess(self):
         wrong = self.plan({"home phone": "1", "work phone": "2"}, {"label": "Phone", "required": True})[3]

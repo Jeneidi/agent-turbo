@@ -10,8 +10,8 @@ def rules():
     text = (ROOT / "skills/agent-turbo/SKILL.md").read_text().split("---", 2)[2].strip()
     if not text:
         raise ValueError("the rules file is empty")
-    # The full path, because a busy computer can start a shell without the plugin's bin folder on PATH.
-    return text if " " in str(ROOT) else text.replace("`turbo-", f"`{ROOT}/bin/turbo-")
+    # A busy computer can start a shell without the plugin's bin folder on PATH.
+    return f"{text}\n\nIf the shell does not find a turbo- command, it is in {ROOT}/bin."
 
 
 if __name__ == "__main__":

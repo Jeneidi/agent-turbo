@@ -1,14 +1,14 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "agent-turbo",
-  "description": "Agent Turbo helps Claude Code agents finish the same work in fewer requests.",
+  "description": "Agent Turbo helps Claude Code agents finish the same work for fewer tokens.",
   "owner": {
     "name": "Mohammad Jeneidi"
   },
   "plugins": [
     {
       "name": "agent-turbo",
-      "description": "Finish the same agent work in fewer requests. One rule set for every session and subagent, plus one-call helpers for web forms, failing tests and waiting.",
+      "description": "Finish the same agent work for fewer tokens. A lean worker agent, one-call helpers for finding and editing code, failing tests, waiting and web forms, and one short rule set for every session and subagent.",
       "source": "./"
     }
   ]

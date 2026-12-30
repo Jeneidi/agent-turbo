@@ -64,12 +64,12 @@ MEASURES = {"tokens": tokens, "listed cost": lambda r: r["listed_usd"], "request
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("rows"); p.add_argument("--base", default="none"); p.add_argument("--new", default="v3"); p.add_argument("--drop", default="", help="tasks to leave out, comma separated"); p.add_argument("--first", action="store_true", help="use the first grading")
+    p.add_argument("rows"); p.add_argument("--base", default="none"); p.add_argument("--new", default="v4"); p.add_argument("--drop", default="", help="tasks to leave out, comma separated"); p.add_argument("--first", action="store_true", help="use the first grading")
     a = p.parse_args()
     rows, by = load(a.rows, a.first)
     drop = set(filter(None, a.drop.split(",")))
     by = collections.defaultdict(list, {k: v for k, v in by.items() if k[1] not in drop})
-    arms = sorted({r["arm"] for r in rows}, key=lambda m: (["none", "efficient", "v1", "v2", "v3"].index(m.split("-")[0]), m))
+    arms = sorted({r["arm"] for r in rows}, key=lambda m: (["none", "efficient", "trimmed", "v2", "v3", "v4"].index(m.split("-")[0]), m))
     tasks = sorted({t for _, t in by} - {t for t in {t for _, t in by} for m in arms if "-" not in m and (m, t) not in by})
     print(f"{len(rows)} runs, {len(tasks)} tasks, listed cost ${sum(r['listed_usd'] for r in rows):.2f}")
     print(f"{'arm':<11}{'passed':<10}" + "".join(f"{m + ' / pass':<22}" for m in MEASURES))
