@@ -36,6 +36,8 @@ Final, added after this commit by these rules:
 
 `bench/oracle.py` must show that every final task is solvable and that an untouched folder fails, before a model runs on it. A task that fails this is replaced by the next one of the same rule. After a model has run on a task it is not replaced and its grading is not changed.
 
+Amended when the final tasks were built, before a model ran on any of them: the ten packages named for `repair` could not be used. Their own tests need packages that the test environment does not have, or `packaging` itself is installed there. A second list was tried in the same way (boltons, h11, hpack, colorama, intervaltree, tomli-w, unidiff, munch, pathvalidate, rfc3986, smmap, parsedatetime, cerberus, docopt-ng, editables) and gave colorama, unidiff, munch, smmap, parsedatetime and editables.
+
 ## Setups
 
 * `none`: Claude Code as it is.

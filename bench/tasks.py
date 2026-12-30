@@ -6,22 +6,26 @@ import everyday, issues, webforms
 
 HERE = Path(__file__).resolve().parent
 
-# dev: used freely for tuning. It includes the final tasks of versions 2 and 3, which are spent. final: no model has seen these before the plugin was frozen.
-SPLIT = {"dev": {"issue": ["mozilla__bleach-740", "Fatal1ty__mashumaro-189", "streamlink__streamlink-5484", "alanmcruickshank__sqlfluff-336", "kinegratii__borax-21", "dalito__ucumvert-25", "burnash__gspread-1299", "joke2k__faker-1754", "pre-commit__pre-commit-hooks-944", "encode__uvicorn-1782", "googleapis__python-bigquery-1999", "thesimj__envyaml-10"], "exercise": ["bowling", "grep", "poker", "transpose"],
+# dev: used freely for tuning. It includes the final tasks of versions 2, 3 and 4, which are spent. final: no model has seen these before the plugin was frozen.
+SPLIT = {"dev": {"issue": ["mozilla__bleach-740", "Fatal1ty__mashumaro-189", "streamlink__streamlink-5484", "alanmcruickshank__sqlfluff-336", "kinegratii__borax-21", "dalito__ucumvert-25", "burnash__gspread-1299", "joke2k__faker-1754", "pre-commit__pre-commit-hooks-944", "encode__uvicorn-1782", "googleapis__python-bigquery-1999", "thesimj__envyaml-10",
+                           "mhostetter__galois-361", "geopandas__geopandas-1336", "ResearchObject__ro-crate-py-163", "algorand__pyteal-234", "scipp__plopp-445", "pysmt__pysmt-644", "websocket-client__websocket-client-929", "M0r13n__pyais-137", "ably__ably-python-161", "lark-parser__lark-1481", "ipython__ipython-14466", "reframe-hpc__reframe-3339", "sayanarijit__expandvars-41", "narwhals-dev__narwhals-1246", "asottile__pyupgrade-330", "kymatio__kymatio-982", "tkrajina__gpxpy-282", "RDFLib__rdflib-2112", "fsspec__filesystem_spec-926"],
+                 "exercise": ["bowling", "grep", "poker", "transpose", "zipper", "paasio", "sgf-parsing", "affine-cipher", "simple-linked-list", "dot-dsl"],
+                 "everyday": everyday.NAMES,
+                 "deploy": [f"fleet{i}" for i in range(31, 36)],
                  "repair": ["semver", "sortedcontainers", "tomli", "semver2", "sortedcontainers2", "tomli2", "more-itertools", "inflection", "tabulate", "parse", "cachetools", "sqlparse", "mistune", "xmltodict",
-                            "funcy", "jmespath", "schema", "toolz", "pyrsistent", "idna", "tinydb", "itsdangerous", "pathspec", "webcolors"],
-                 "logs": ["Linux", "HealthApp", "Proxifier", "Apache", "OpenSSH", "HDFS", "Hadoop", "Zookeeper", "Spark", "BGL", "Thunderbird", "OpenStack", "HPC", "Android", "Mac", "Windows", "apache_access", "nginx_access", "movies", "birdstrikes", "disasters", "airports", "github"],
-                 "webform": ["E11", "E12", "D12", "F11", "F12", "G13", "A11", "B11", "B12", "B14", "C12", "C13", "D11", "E13", "F13", "G12"],
-                 "wizard": ["job", "library", "clinic", "shipping", "event", "expense", "rental", "donor", "insurance", "adoption", "parking", "moving"],
+                            "funcy", "jmespath", "schema", "toolz", "pyrsistent", "idna", "tinydb", "itsdangerous", "pathspec", "webcolors",
+                            "uritemplate", "simpleeval", "voluptuous", "deepmerge", "ordered-set", "mergedeep"],
+                 "logs": ["Linux", "HealthApp", "Proxifier", "Apache", "OpenSSH", "HDFS", "Hadoop", "Zookeeper", "Spark", "BGL", "Thunderbird", "OpenStack", "HPC", "Android", "Mac", "Windows", "apache_access", "nginx_access", "movies", "birdstrikes", "disasters", "airports", "github",
+                          "weather", "employment", "stocks", "cars", "gapminder", "flights"],
+                 "webform": ["E11", "E12", "D12", "F11", "F12", "G13", "A11", "B11", "B12", "B14", "C12", "C13", "D11", "E13", "F13", "G12", "H11", "H12"],
+                 "wizard": ["job", "library", "clinic", "shipping", "event", "expense", "rental", "donor", "insurance", "adoption", "parking", "moving", "lostitem", "hardwaste", "cake", "driving", "repairs", "archives"],
                  "ops": ["rollout1", "policy1", "rollout2"] + [f"{k}{i}" for k in ("rollout", "policy") for i in [*range(11, 16), *range(21, 26)]]},
-         "final": {"issue": ["mhostetter__galois-361", "geopandas__geopandas-1336", "ResearchObject__ro-crate-py-163", "algorand__pyteal-234", "scipp__plopp-445", "pysmt__pysmt-644", "websocket-client__websocket-client-929", "M0r13n__pyais-137", "ably__ably-python-161", "lark-parser__lark-1481", "ipython__ipython-14466", "reframe-hpc__reframe-3339", "sayanarijit__expandvars-41", "narwhals-dev__narwhals-1246", "asottile__pyupgrade-330", "kymatio__kymatio-982", "tkrajina__gpxpy-282", "RDFLib__rdflib-2112", "fsspec__filesystem_spec-926"],
-                   "exercise": ["zipper", "paasio", "sgf-parsing", "affine-cipher", "simple-linked-list", "dot-dsl"],
-                   "everyday": everyday.NAMES,
-                   "repair": ["uritemplate", "simpleeval", "voluptuous", "deepmerge", "ordered-set", "mergedeep"],
-                   "logs": ["weather", "employment", "stocks", "cars", "gapminder", "flights"],
-                   "deploy": [f"fleet{i}" for i in range(31, 36)],
-                   "webform": ["H11", "H12"],
-                   "wizard": ["lostitem", "hardwaste", "cake", "driving", "repairs", "archives"]}}
+         "final": {"issue": ["planetarypy__pvl-64", "ESSS__oop-ext-42", "jendrikseipp__vulture-340", "urllib3__urllib3-3150", "bugsnag__bugsnag-python-333", "aws__aws-sam-cli-7533", "mosquito__aiohttp-xmlrpc-38", "scitokens__scitokens-193", "stfc__fparser-378", "facelessuser__pymdown-extensions-2651", "stephenhillier__starlette_exporter-70", "jamesls__jmeslog-10", "marshmallow-code__marshmallow-sqlalchemy-640", "python-visualization__branca-90", "makhidkarun__traveller_pyroute-58", "python-attrs__cattrs-182", "couler-proj__couler-89", "manmartgarc__stochatreat-26", "felix-martel__pydanclick-33", "encode__starlette-2812"],
+                   "exercise": ["scale-generator", "proverb", "forth", "robot-name", "two-bucket", "hangman", "tree-building", "zebra-puzzle"],
+                   "repair": ["colorama", "unidiff", "munch", "smmap", "parsedatetime", "editables"],
+                   "logs": ["barley", "co2", "penguins", "contributions", "unemployment"],
+                   "deploy": ["fleet41", "fleet42", "fleet43"],
+                   "wizard": ["allotment", "delay", "noise", "nursery", "solar", "mooring"]}}
 
 
 def ids(split):
@@ -273,6 +277,28 @@ def log_specs():
                  "heaviest": ("the Name of the car with the largest Weight_in_lbs", films(lambda d: max(d, key=lambda c: c["Weight_in_lbs"])["Name"])),
                  "above_40_mpg": ("number of cars with Miles_per_Gallon above 40, without null", films(lambda d: sum((c["Miles_per_Gallon"] or 0) > 40 for c in d))),
                  "top_year": ("the most frequent value of Year, as written", films(lambda d: top(c["Year"] for c in d)))},
+        "barley": {"best_yield": ("the largest yield", films(lambda d: max(r["yield"] for r in d))),
+                   "best_site": ("the site of the row with the largest yield", films(lambda d: max(d, key=lambda r: r["yield"])["site"])),
+                   "below_25": ("number of rows with a yield below 25", films(lambda d: sum(r["yield"] < 25 for r in d))),
+                   "best_variety_1932": ("the variety with the largest sum of yield over the rows of 1932", films(lambda d: max(sorted({r["variety"] for r in d}), key=lambda v: sum(r["yield"] for r in d if r["variety"] == v and r["year"] == 1932))))},
+        "co2": {"highest": ("the largest value of CO2", table(lambda d: max(float(r["CO2"]) for r in d))),
+                "first_above_400": ("the Date of the first row with CO2 above 400, as written", table(lambda d: next(r["Date"] for r in d if float(r["CO2"]) > 400))),
+                "months_missing": ("number of calendar months between the first and the last Date that have no row", table(lambda d: (lambda a, b: (b[0] - a[0]) * 12 + b[1] - a[1] + 1 - len({r["Date"][:7] for r in d}))(*[tuple(map(int, d[i]["Date"].split("-")[:2])) for i in (0, -1)]))),
+                "adjusted_higher": ("number of rows where 'adjusted CO2' is larger than CO2", table(lambda d: sum(float(r["adjusted CO2"]) > float(r["CO2"]) for r in d)))},
+        "penguins": {"gentoo": ("number of penguins whose Species is Gentoo", films(lambda d: sum(r["Species"] == "Gentoo" for r in d))),
+                     "no_sex": ("number of rows whose Sex is null", films(lambda d: sum(r["Sex"] is None for r in d))),
+                     "heaviest": ("the largest 'Body Mass (g)'", films(lambda d: max(r["Body Mass (g)"] or 0 for r in d))),
+                     "islands_of_adelie": ("number of distinct islands where an Adelie penguin was seen", films(lambda d: len({r["Island"] for r in d if r["Species"] == "Adelie"}))),
+                     "long_flippers": ("number of penguins with 'Flipper Length (mm)' above 220", films(lambda d: sum((r["Flipper Length (mm)"] or 0) > 220 for r in d)))},
+        "contributions": {"candidates": ("number of rows", films(len)),
+                          "top_receipts": ("the Candidate_Name with the largest Total_Receipts, as written", films(lambda d: max(d, key=lambda r: float(r["Total_Receipts"]))["Candidate_Name"])),
+                          "democrats": ("number of rows whose Party_Affiliation is DEM", films(lambda d: sum(r["Party_Affiliation"] == "DEM" for r in d))),
+                          "no_receipts": ("number of rows whose Total_Receipts is 0", films(lambda d: sum(float(r["Total_Receipts"]) == 0 for r in d)))},
+        "unemployment": {"series": ("number of distinct series", films(lambda d: len({r["series"] for r in d}))),
+                         "highest_rate": ("the largest rate", films(lambda d: max(r["rate"] for r in d))),
+                         "highest_rate_series": ("the series of the row with the largest rate", films(lambda d: max(d, key=lambda r: r["rate"])["series"])),
+                         "total_january_2009": ("the sum of count over all series for January 2009", films(lambda d: sum(r["count"] for r in d if (r["year"], r["month"]) == (2009, 1)))),
+                         "government_above_4": ("number of rows of the series Government with a rate above 4", films(lambda d: sum(r["series"] == "Government" and r["rate"] > 4 for r in d)))},
         "gapminder": {"countries": ("number of distinct countries", films(lambda d: len({r["country"] for r in d}))),
                       "longest_life": ("the country with the highest life_expect in the year 2005", films(lambda d: max((r for r in d if r["year"] == 2005), key=lambda r: r["life_expect"])["country"])),
                       "people_2000": ("the sum of pop over all rows of the year 2000", films(lambda d: sum(r["pop"] for r in d if r["year"] == 2000))),
@@ -286,7 +312,8 @@ def log_specs():
 
 # files that are not Loghub samples: name -> file in the folder open
 OPEN = {"apache_access": "apache_logs", "nginx_access": "nginx_logs", "movies": "movies.json", **{n: f"{n}.csv" for n in ("birdstrikes", "disasters", "airports", "github", "stocks")},
-        "weather": "seattle-weather.csv", "employment": "us-employment.csv", "cars": "cars.json", "gapminder": "gapminder.json", "flights": "flights-airport.csv"}
+        "weather": "seattle-weather.csv", "employment": "us-employment.csv", "cars": "cars.json", "gapminder": "gapminder.json", "flights": "flights-airport.csv",
+        "barley": "barley.json", "co2": "co2-concentration.csv", "penguins": "penguins.json", "contributions": "political-contributions.json", "unemployment": "unemployment-across-industries.json"}
 
 
 def log_file(name, data):

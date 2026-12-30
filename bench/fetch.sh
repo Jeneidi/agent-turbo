@@ -8,7 +8,7 @@ rev=dd61d0952749ee7963bde24220d1be5ede023033
 for s in Android Apache BGL HDFS HPC Hadoop HealthApp Linux Mac OpenSSH OpenStack Proxifier Spark Thunderbird Windows Zookeeper; do
   curl -sfL --retry 6 --retry-all-errors "https://raw.githubusercontent.com/logpai/loghub/$rev/$s/${s}_2k.log" -o "$out/loghub/$s.log"
 done
-for f in movies.json birdstrikes.csv disasters.csv airports.csv github.csv seattle-weather.csv us-employment.csv stocks.csv cars.json gapminder.json flights-airport.csv; do
+for f in movies.json birdstrikes.csv disasters.csv airports.csv github.csv seattle-weather.csv us-employment.csv stocks.csv cars.json gapminder.json flights-airport.csv barley.json co2-concentration.csv penguins.json political-contributions.json unemployment-across-industries.json; do
   curl -sfL --retry 6 --retry-all-errors "https://raw.githubusercontent.com/vega/vega-datasets/d6a5c4ab725e0985001731c47080aab0679c077c/data/$f" -o "$out/open/$f"
 done
 for f in apache_logs nginx_logs; do
@@ -45,6 +45,12 @@ voluptuous alecthomas/voluptuous 0.15.2
 deepmerge toumorokoshi/deepmerge v1.1.1
 ordered-set rspeer/ordered-set release/4.1.0
 mergedeep clarketm/mergedeep v1.3.4
+colorama tartley/colorama 0.4.6
+unidiff matiasb/python-unidiff v0.7.5
+munch Infinidat/munch 4.0.0
+smmap gitpython-developers/smmap v5.0.1
+parsedatetime bear/parsedatetime v2.6
+editables pfmoore/editables 0.5
 LIST
 # these tests need a file that the repo does not have, or hypothesis, which would install a copy of sortedcontainers
 rm -rf "${out:?}/repos/toolz/bench" "${out:?}/repos/jmespath/extra" "${out:?}/repos/pyrsistent/tests/hypothesis_vector_test.py"

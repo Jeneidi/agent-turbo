@@ -1,5 +1,5 @@
 """The parts of the form tasks that a model wrote, so that the author of the plugin did not.
-name_columns.py DATA_DIR EMPTY_DIR. First six new multi-page forms with example answers (added to forms.json, Sonnet; the first five in it are from version 3), then a database column name for
+name_columns.py DATA_DIR EMPTY_DIR. First six new multi-page forms with example answers (added to forms.json, Sonnet; the first eleven in it are from versions 3 and 4), then a database column name for
 every form question, chosen from the list of questions alone (columns.json, Haiku). Both are saved, so the benchmark itself never calls this."""
 import json, re, subprocess, sys
 from pathlib import Path
@@ -12,7 +12,7 @@ SAY = ("Another company keeps this information in its own database. For each ite
        "Answer with only one JSON object from the exact item text to the column name.\n\n")
 FORMS = OUT.with_name("forms.json")
 WRITE = """Write six web forms that six different real organisations could have on their sites. Every form has three or four pages with four to six questions per page.
-Do not use these kinds: job application, library card, patient intake, shipping, event registration, expense claim, rental inquiry, blood or money donation, insurance claim, pet adoption, parking permit, moving home (water or energy account).
+Do not use these kinds: job application, library card, patient intake, shipping, event registration, expense claim, rental inquiry, blood or money donation, insurance claim, pet adoption, parking permit, moving home (water or energy account), lost property, waste collection, cake order, driving lessons, repair request, archive request.
 Use the wording, the order and the kinds of questions that such organisations really use. Vary them between the forms, also how the person's name and contact details are asked for.
 
 Answer with only a JSON list of six objects: {"key": one lower case word, "title": text, "pages": [{"title": text, "fields": [FIELD, ...]}]}.
@@ -24,7 +24,7 @@ FIELD is {"name": short lower case name, unique in the form, "label": the questi
 - checkbox is one single box to tick, without options. Every form has one or two.
 The first field of every form asks for the name of a person and has the name "full_name". No file uploads, passwords or payment card numbers."""
 old = json.loads(FORMS.read_text())
-if len(old) < 11:
+if len(old) < 17:
     r = subprocess.run(["claude", "-p", WRITE, "--model", "claude-sonnet-5-6", "--setting-sources", "", "--strict-mcp-config", "--tools", "", "--output-format", "json"],
                        cwd=sys.argv[2], capture_output=True, text=True, stdin=subprocess.DEVNULL)
     d = json.loads(r.stdout)

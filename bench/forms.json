@@ -2191,5 +2191,1124 @@
     ]
    }
   ]
+ },
+ {
+  "key": "allotment",
+  "title": "Allotment Garden Waiting List Application",
+  "pages": [
+   {
+    "title": "About you",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "Your full name",
+      "type": "text",
+      "samples": [
+       "Margaret Ellison",
+       "Devon Pryce",
+       "Aisha Rahman",
+       "Tomasz Wierzbicki"
+      ]
+     },
+     {
+      "name": "address",
+      "label": "Home address, including postcode",
+      "type": "textarea",
+      "samples": [
+       "14 Larkfield Road, Millbrook, MB4 2QT",
+       "Flat 3, 88 Station Parade, Millbrook, MB1 7HD",
+       "2 Orchard Close, Millbrook, MB6 9PL",
+       "51 Weavers Lane, Millbrook, MB2 4RA"
+      ]
+     },
+     {
+      "name": "phone",
+      "label": "Daytime telephone number (10 digits, no spaces)",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "0163296014",
+       "0163296027",
+       "0163296338",
+       "0163296451"
+      ]
+     },
+     {
+      "name": "email",
+      "label": "Email address",
+      "type": "text",
+      "samples": [
+       "m.ellison@example.com",
+       "devon.pryce@example.com",
+       "aisha.r@example.com",
+       "t.wierzbicki@example.com"
+      ]
+     },
+     {
+      "name": "resident",
+      "label": "Do you live within the parish boundary?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Your plot preferences",
+    "fields": [
+     {
+      "name": "site",
+      "label": "Which site would you prefer?",
+      "type": "select",
+      "options": [
+       "Canal Side",
+       "Glebe Field",
+       "Hilltop",
+       "No preference"
+      ]
+     },
+     {
+      "name": "size",
+      "label": "Plot size wanted",
+      "type": "radio",
+      "options": [
+       "Full plot (250 sq m)",
+       "Half plot (125 sq m)",
+       "Starter plot (60 sq m)"
+      ]
+     },
+     {
+      "name": "accessible",
+      "label": "Do you need a raised bed or step-free plot?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     },
+     {
+      "name": "access_needs",
+      "label": "Please tell us about your access needs",
+      "type": "textarea",
+      "when": [
+       "accessible",
+       "Yes"
+      ],
+      "samples": [
+       "I use a wheelchair and need a firm, level path to the plot.",
+       "Bad knees mean I can only manage waist-height beds.",
+       "I walk with a frame and need parking close by.",
+       "I cannot manage steps or steep slopes."
+      ]
+     },
+     {
+      "name": "shed",
+      "label": "I would like a plot with an existing shed if one is available",
+      "type": "checkbox"
+     }
+    ]
+   },
+   {
+    "title": "Experience and declaration",
+    "fields": [
+     {
+      "name": "experience",
+      "label": "How much growing experience do you have?",
+      "type": "radio",
+      "options": [
+       "None yet",
+       "Some, at home",
+       "I have held an allotment before"
+      ]
+     },
+     {
+      "name": "previous_site",
+      "label": "Where was your previous allotment, and when did you give it up?",
+      "type": "text",
+      "when": [
+       "experience",
+       "I have held an allotment before"
+      ],
+      "samples": [
+       "Brook Meadow, Ashby, 2021",
+       "St Anne's Road site, 2018",
+       "Fernley Allotments, 2024",
+       "Kingsway Gardens, 2015"
+      ]
+     },
+     {
+      "name": "plans",
+      "label": "What would you like to grow?",
+      "type": "textarea",
+      "samples": [
+       "Potatoes, onions and runner beans.",
+       "Mostly soft fruit and a few cut flowers.",
+       "Coriander, chillies, spinach and squash.",
+       "A mix of salad crops and brassicas."
+      ]
+     },
+     {
+      "name": "hours",
+      "label": "How many hours a week can you give to your plot?",
+      "type": "select",
+      "options": [
+       "Under 3",
+       "3 to 6",
+       "7 to 10",
+       "More than 10"
+      ]
+     },
+     {
+      "name": "rules",
+      "label": "I have read the tenancy rules and agree to keep my plot cultivated",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "delay",
+  "title": "Train Delay Compensation Claim",
+  "pages": [
+   {
+    "title": "Your journey",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "Passenger name (as on ticket or booking)",
+      "type": "text",
+      "samples": [
+       "Ciara Donnelly",
+       "Sean Mac Aodha",
+       "Priya Nair",
+       "Owen Fitzgerald"
+      ]
+     },
+     {
+      "name": "date",
+      "label": "Date of travel (DD/MM/YYYY)",
+      "type": "text",
+      "samples": [
+       "04/12/2026",
+       "11/12/2026",
+       "19/12/2026",
+       "22/12/2026"
+      ]
+     },
+     {
+      "name": "from",
+      "label": "Departure station",
+      "type": "text",
+      "samples": [
+       "Galway Ceannt",
+       "Cork Kent",
+       "Limerick Colbert",
+       "Sligo Mac Diarmada"
+      ]
+     },
+     {
+      "name": "to",
+      "label": "Destination station",
+      "type": "text",
+      "samples": [
+       "Dublin Heuston",
+       "Dublin Connolly",
+       "Athlone",
+       "Mallow"
+      ]
+     },
+     {
+      "name": "time",
+      "label": "Scheduled departure time (24-hour, HH:MM)",
+      "type": "text",
+      "samples": [
+       "07:35",
+       "09:20",
+       "14:05",
+       "18:45"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "What happened",
+    "fields": [
+     {
+      "name": "disruption",
+      "label": "What happened to your service?",
+      "type": "radio",
+      "options": [
+       "Delayed",
+       "Cancelled",
+       "Missed connection"
+      ]
+     },
+     {
+      "name": "connection",
+      "label": "At which station did you miss your connection?",
+      "type": "text",
+      "when": [
+       "disruption",
+       "Missed connection"
+      ],
+      "samples": [
+       "Portarlington",
+       "Limerick Junction",
+       "Athenry",
+       "Kildare"
+      ]
+     },
+     {
+      "name": "length",
+      "label": "How late did you arrive at your destination?",
+      "type": "select",
+      "options": [
+       "Under 30 minutes",
+       "30 to 59 minutes",
+       "60 to 119 minutes",
+       "2 hours or more"
+      ]
+     },
+     {
+      "name": "ticket",
+      "label": "Ticket type",
+      "type": "select",
+      "options": [
+       "Single",
+       "Day return",
+       "Open return",
+       "Season ticket"
+      ]
+     },
+     {
+      "name": "reference",
+      "label": "Booking reference or ticket number",
+      "type": "text",
+      "samples": [
+       "RX7K2M",
+       "TKT-449182",
+       "QH93LD",
+       "SN-20418"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Contact and payment preference",
+    "fields": [
+     {
+      "name": "email",
+      "label": "Email for updates on your claim",
+      "type": "text",
+      "samples": [
+       "ciara.d@example.com",
+       "sean.macaodha@example.com",
+       "priya.nair@example.com",
+       "ofitz@example.com"
+      ]
+     },
+     {
+      "name": "phone",
+      "label": "Mobile number",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "0870001234",
+       "0860005678",
+       "0850009012",
+       "0830003456"
+      ]
+     },
+     {
+      "name": "method",
+      "label": "How would you like to be compensated?",
+      "type": "radio",
+      "options": [
+       "Travel voucher",
+       "Refund to original payment method"
+      ]
+     },
+     {
+      "name": "comments",
+      "label": "Any other details about your journey",
+      "type": "textarea",
+      "samples": [
+       "No announcement was made for over twenty minutes.",
+       "I had to take a taxi after the last bus left.",
+       "The train was held outside Kildare for a signal fault.",
+       "Staff told us a replacement bus was coming, but it was late."
+      ]
+     },
+     {
+      "name": "truth",
+      "label": "I confirm the information given is true and I have not already claimed for this journey",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "noise",
+  "title": "Report a Noise Nuisance",
+  "pages": [
+   {
+    "title": "The noise",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "Name of person making the complaint",
+      "type": "text",
+      "samples": [
+       "Helen Carter",
+       "Marcus Webb",
+       "Lina Haddad",
+       "Raj Patel"
+      ]
+     },
+     {
+      "name": "type",
+      "label": "What type of noise is it?",
+      "type": "select",
+      "options": [
+       "Loud music",
+       "Barking dog",
+       "Construction work",
+       "Alarm",
+       "Commercial equipment",
+       "Other"
+      ]
+     },
+     {
+      "name": "other_type",
+      "label": "Please describe the type of noise",
+      "type": "text",
+      "when": [
+       "type",
+       "Other"
+      ],
+      "samples": [
+       "Late-night fireworks",
+       "Revving motorbikes",
+       "Shouting and banging",
+       "Humming generator"
+      ]
+     },
+     {
+      "name": "source",
+      "label": "Address where the noise is coming from",
+      "type": "text",
+      "samples": [
+       "27 Harbour Street",
+       "Unit 4, Kiln Industrial Park",
+       "9B Rosewood Court",
+       "The Crown, 112 High Street"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "When and how often",
+    "fields": [
+     {
+      "name": "frequency",
+      "label": "How often does it happen?",
+      "type": "radio",
+      "options": [
+       "Daily",
+       "Several times a week",
+       "Weekly",
+       "Occasionally"
+      ]
+     },
+     {
+      "name": "times",
+      "label": "What times of day is it usually worst?",
+      "type": "text",
+      "samples": [
+       "11pm to 2am",
+       "6am to 8am",
+       "Weekend afternoons",
+       "All day while the owner is out"
+      ]
+     },
+     {
+      "name": "started",
+      "label": "Roughly when did the problem start?",
+      "type": "text",
+      "samples": [
+       "Early October 2026",
+       "About three weeks ago",
+       "Summer 2026",
+       "Last Monday"
+      ]
+     },
+     {
+      "name": "effect",
+      "label": "How does the noise affect you?",
+      "type": "textarea",
+      "samples": [
+       "We are being woken several nights a week.",
+       "I work from home and cannot take calls.",
+       "My children cannot get to sleep.",
+       "I can no longer sit out in my garden."
+      ]
+     },
+     {
+      "name": "approached",
+      "label": "Have you spoken to the person responsible?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No",
+       "I do not feel safe doing so"
+      ]
+     },
+     {
+      "name": "response",
+      "label": "What was their response?",
+      "type": "textarea",
+      "when": [
+       "approached",
+       "Yes"
+      ],
+      "samples": [
+       "They apologised but it carried on.",
+       "They refused to discuss it.",
+       "They said they are allowed to until midnight.",
+       "It stopped for a week, then started again."
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Your details",
+    "fields": [
+     {
+      "name": "your_address",
+      "label": "Your address",
+      "type": "textarea",
+      "samples": [
+       "29 Harbour Street, Port Ellis",
+       "12 Kiln Road, Port Ellis",
+       "9A Rosewood Court, Port Ellis",
+       "110 High Street, Port Ellis"
+      ]
+     },
+     {
+      "name": "phone",
+      "label": "Contact phone number",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "0491570006",
+       "0491570156",
+       "0491570157",
+       "0491570158"
+      ]
+     },
+     {
+      "name": "email",
+      "label": "Email address (we will send your case number here)",
+      "type": "text",
+      "samples": [
+       "helen.carter@example.com",
+       "mwebb@example.com",
+       "lina.haddad@example.com",
+       "raj.patel@example.com"
+      ]
+     },
+     {
+      "name": "contact_pref",
+      "label": "Preferred contact method",
+      "type": "radio",
+      "options": [
+       "Phone",
+       "Email",
+       "Letter"
+      ]
+     },
+     {
+      "name": "diary",
+      "label": "I am willing to keep a noise diary if asked by an officer",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "nursery",
+  "title": "Childcare Centre Waitlist",
+  "pages": [
+   {
+    "title": "Parent or guardian",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "Parent/guardian full name",
+      "type": "text",
+      "samples": [
+       "Jessica Nguyen",
+       "Daniel Okafor",
+       "Sofia Marino",
+       "Liam O'Brien"
+      ]
+     },
+     {
+      "name": "relationship",
+      "label": "Relationship to child",
+      "type": "select",
+      "options": [
+       "Mother",
+       "Father",
+       "Legal guardian",
+       "Foster carer",
+       "Other"
+      ]
+     },
+     {
+      "name": "phone",
+      "label": "Mobile number",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "0491570159",
+       "0491570110",
+       "0491570313",
+       "0491570737"
+      ]
+     },
+     {
+      "name": "email",
+      "label": "Email",
+      "type": "text",
+      "samples": [
+       "jess.nguyen@example.com",
+       "d.okafor@example.com",
+       "sofia.marino@example.com",
+       "liam.obrien@example.com"
+      ]
+     },
+     {
+      "name": "postcode",
+      "label": "Home postcode (4 digits)",
+      "type": "text",
+      "digits": 4,
+      "samples": [
+       "3056",
+       "3068",
+       "3070",
+       "3121"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Your child",
+    "fields": [
+     {
+      "name": "child_name",
+      "label": "Child's first and last name (or 'Baby' and surname if not yet born)",
+      "type": "text",
+      "samples": [
+       "Mia Nguyen",
+       "Baby Okafor",
+       "Luca Marino",
+       "Niamh O'Brien"
+      ]
+     },
+     {
+      "name": "born",
+      "label": "Has your child been born?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "Not yet"
+      ]
+     },
+     {
+      "name": "dob",
+      "label": "Child's date of birth (DD/MM/YYYY)",
+      "type": "text",
+      "when": [
+       "born",
+       "Yes"
+      ],
+      "samples": [
+       "03/05/2025",
+       "17/11/2024",
+       "28/02/2026",
+       "09/08/2023"
+      ]
+     },
+     {
+      "name": "due",
+      "label": "Expected due date (DD/MM/YYYY)",
+      "type": "text",
+      "when": [
+       "born",
+       "Not yet"
+      ],
+      "samples": [
+       "14/02/2027",
+       "02/04/2027",
+       "21/05/2027",
+       "30/06/2027"
+      ]
+     },
+     {
+      "name": "needs",
+      "label": "Any additional needs, allergies or medical conditions we should know about?",
+      "type": "textarea",
+      "samples": [
+       "None that we know of.",
+       "Egg allergy, action plan from our doctor.",
+       "Mild asthma, uses a puffer occasionally.",
+       "Receiving speech therapy fortnightly."
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Care required",
+    "fields": [
+     {
+      "name": "start",
+      "label": "Preferred start month",
+      "type": "text",
+      "samples": [
+       "February 2027",
+       "April 2027",
+       "July 2027",
+       "January 2028"
+      ]
+     },
+     {
+      "name": "days",
+      "label": "Number of days per week",
+      "type": "radio",
+      "options": [
+       "1",
+       "2",
+       "3",
+       "4",
+       "5"
+      ]
+     },
+     {
+      "name": "preferred_days",
+      "label": "Which days would suit you best?",
+      "type": "text",
+      "samples": [
+       "Monday and Tuesday",
+       "Wednesday to Friday",
+       "Any two days",
+       "Thursday only"
+      ]
+     },
+     {
+      "name": "sibling",
+      "label": "Does your child have a sibling currently enrolled with us?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     },
+     {
+      "name": "sibling_name",
+      "label": "Sibling's name",
+      "type": "text",
+      "when": [
+       "sibling",
+       "Yes"
+      ],
+      "samples": [
+       "Ethan Nguyen",
+       "Ada Okafor",
+       "Matteo Marino",
+       "Finn O'Brien"
+      ]
+     },
+     {
+      "name": "understand",
+      "label": "I understand that joining the waitlist does not guarantee a place",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "solar",
+  "title": "Get a Free Solar Quote",
+  "pages": [
+   {
+    "title": "Let's get started",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "What's your name?",
+      "type": "text",
+      "samples": [
+       "Carlos Mendez",
+       "Brittany Shaw",
+       "Howard Kim",
+       "Renee Dubois"
+      ]
+     },
+     {
+      "name": "zip",
+      "label": "ZIP code (5 digits)",
+      "type": "text",
+      "digits": 5,
+      "samples": [
+       "85018",
+       "85254",
+       "85716",
+       "86001"
+      ]
+     },
+     {
+      "name": "own",
+      "label": "Do you own your home?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No",
+       "I'm in the process of buying"
+      ]
+     },
+     {
+      "name": "home_type",
+      "label": "Type of property",
+      "type": "select",
+      "options": [
+       "Single-family house",
+       "Townhouse",
+       "Manufactured home",
+       "Small business"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Your roof and energy use",
+    "fields": [
+     {
+      "name": "bill",
+      "label": "Average monthly electric bill",
+      "type": "select",
+      "options": [
+       "Under $100",
+       "$100 to $199",
+       "$200 to $299",
+       "$300 or more"
+      ]
+     },
+     {
+      "name": "roof",
+      "label": "What is your roof made of?",
+      "type": "radio",
+      "options": [
+       "Asphalt shingle",
+       "Tile",
+       "Metal",
+       "Flat roof",
+       "Not sure"
+      ]
+     },
+     {
+      "name": "roof_age",
+      "label": "About how old is your roof, in years?",
+      "type": "text",
+      "samples": [
+       "3",
+       "8",
+       "15",
+       "22"
+      ]
+     },
+     {
+      "name": "shade",
+      "label": "How much shade does your roof get?",
+      "type": "radio",
+      "options": [
+       "Little or none",
+       "Some",
+       "A lot"
+      ]
+     },
+     {
+      "name": "battery",
+      "label": "Are you interested in battery storage?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No",
+       "Maybe"
+      ]
+     },
+     {
+      "name": "backup",
+      "label": "What would you most like to keep running during an outage?",
+      "type": "text",
+      "when": [
+       "battery",
+       "Yes"
+      ],
+      "samples": [
+       "Fridge and Wi-Fi",
+       "Air conditioning",
+       "Medical equipment",
+       "Well pump and lights"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Where should we send your quote?",
+    "fields": [
+     {
+      "name": "street",
+      "label": "Street address",
+      "type": "text",
+      "samples": [
+       "4120 E Palo Verde Dr",
+       "877 N Cactus Wren Ln",
+       "2305 S Saguaro Ave",
+       "19 W Juniper Ct"
+      ]
+     },
+     {
+      "name": "email",
+      "label": "Email",
+      "type": "text",
+      "samples": [
+       "carlos.mendez@example.com",
+       "bshaw@example.com",
+       "howard.kim@example.com",
+       "renee.dubois@example.com"
+      ]
+     },
+     {
+      "name": "phone",
+      "label": "Best phone number",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "6025550114",
+       "4805550162",
+       "5205550138",
+       "9285550175"
+      ]
+     },
+     {
+      "name": "best_time",
+      "label": "Best time to call",
+      "type": "select",
+      "options": [
+       "Morning",
+       "Afternoon",
+       "Evening"
+      ]
+     },
+     {
+      "name": "consent",
+      "label": "I agree to be contacted by phone, text or email about my quote",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "mooring",
+  "title": "Marina Berth Application",
+  "pages": [
+   {
+    "title": "Owner details",
+    "fields": [
+     {
+      "name": "full_name",
+      "label": "Registered owner (first and last name)",
+      "type": "text",
+      "samples": [
+       "Graeme Sutherland",
+       "Moana Parata",
+       "Ingrid Larsen",
+       "Peter Vukovic"
+      ]
+     },
+     {
+      "name": "address",
+      "label": "Postal address",
+      "type": "textarea",
+      "samples": [
+       "18 Bayview Terrace, Nelson 7010",
+       "PO Box 442, Picton 7250",
+       "7 Tui Street, Tauranga 3110",
+       "63 Marine Parade, Napier 4110"
+      ]
+     },
+     {
+      "name": "phone",
+      "label": "Phone (10 digits)",
+      "type": "text",
+      "digits": 10,
+      "samples": [
+       "0210000142",
+       "0220000267",
+       "0270000381",
+       "0210000495"
+      ]
+     },
+     {
+      "name": "email",
+      "label": "Email address",
+      "type": "text",
+      "samples": [
+       "graeme.s@example.com",
+       "moana.parata@example.com",
+       "ingrid.larsen@example.com",
+       "pvukovic@example.com"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Vessel particulars",
+    "fields": [
+     {
+      "name": "vessel",
+      "label": "Vessel name",
+      "type": "text",
+      "samples": [
+       "Kestrel",
+       "Sea Lark",
+       "Northern Light",
+       "Second Wind"
+      ]
+     },
+     {
+      "name": "vessel_type",
+      "label": "Vessel type",
+      "type": "radio",
+      "options": [
+       "Monohull yacht",
+       "Multihull",
+       "Launch",
+       "Trailer boat"
+      ]
+     },
+     {
+      "name": "length",
+      "label": "Length overall in metres",
+      "type": "text",
+      "samples": [
+       "8.5",
+       "10.2",
+       "12.0",
+       "14.6"
+      ]
+     },
+     {
+      "name": "beam",
+      "label": "Beam in metres",
+      "type": "text",
+      "samples": [
+       "2.8",
+       "3.4",
+       "3.9",
+       "6.1"
+      ]
+     },
+     {
+      "name": "insured",
+      "label": "Does the vessel have current third-party insurance?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     },
+     {
+      "name": "insurer",
+      "label": "Name of insurer and policy expiry date",
+      "type": "text",
+      "when": [
+       "insured",
+       "Yes"
+      ],
+      "samples": [
+       "Harbourline Marine, 30/06/2027",
+       "Southern Cove Mutual, 15/03/2027",
+       "Tideway Cover, 01/11/2027",
+       "Anchor Point Underwriting, 22/08/2027"
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Berth requirements",
+    "fields": [
+     {
+      "name": "term",
+      "label": "Type of berth required",
+      "type": "select",
+      "options": [
+       "Permanent",
+       "Annual",
+       "Seasonal",
+       "Casual"
+      ]
+     },
+     {
+      "name": "arrival",
+      "label": "Intended arrival date (DD/MM/YYYY)",
+      "type": "text",
+      "samples": [
+       "15/01/2027",
+       "01/03/2027",
+       "20/04/2027",
+       "05/10/2027"
+      ]
+     },
+     {
+      "name": "liveaboard",
+      "label": "Do you intend to live aboard?",
+      "type": "radio",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     },
+     {
+      "name": "persons",
+      "label": "How many people will be living aboard?",
+      "type": "select",
+      "options": [
+       "1",
+       "2",
+       "3",
+       "4 or more"
+      ],
+      "when": [
+       "liveaboard",
+       "Yes"
+      ]
+     },
+     {
+      "name": "terms",
+      "label": "I accept the marina's terms, conditions and environmental rules",
+      "type": "checkbox"
+     }
+    ]
+   }
+  ]
  }
 ]
