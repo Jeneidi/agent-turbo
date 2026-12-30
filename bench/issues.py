@@ -81,8 +81,8 @@ def need_a_sandbox():
 
 def inside(root, name):
     """root/name, or an error if a published path leaves the folder, also through a link."""
-    p = Path(root) / name
-    if name.startswith(("/", "-")) or ".." in Path(name).parts or not p.parent.resolve().is_relative_to(Path(root).resolve()):
+    p, top = Path(root) / name, Path(root).resolve()
+    if name.startswith(("/", "-")) or ".." in Path(name).parts or not all(x.resolve().is_relative_to(top) for x in (p.parent, p)):
         raise ValueError(f"unsafe path in the published data: {name!r}")
     return p
 

@@ -91,7 +91,8 @@ class SandboxTests(unittest.TestCase):
             repo = data / "issues/x/repo"
             repo.mkdir(parents=True); keep.parent.mkdir(); keep.write_text("mine")
             (repo / "out").symlink_to(keep.parent)
-            for bad in ("../target.txt", str(keep), "out/target.txt"):
+            (repo / "test_link.py").symlink_to(keep)
+            for bad in ("../target.txt", str(keep), "out/target.txt", "test_link.py"):
                 Path(data, "issues/x/row.json").write_text(json.dumps({"test_patch": f"diff --git a/{bad} b/{bad}\n", "FAIL_TO_PASS": [f"{bad}::t"], "PASS_TO_PASS": []}))
                 with self.assertRaises(ValueError):
                     issues.with_tests("x", repo, dst, data)
@@ -99,6 +100,27 @@ class SandboxTests(unittest.TestCase):
                     issues.run_tests("x", repo, data)
                 self.assertEqual(keep.read_text(), "mine")
                 shutil.rmtree(dst, ignore_errors=True)
+
+
+class SiteTests(unittest.TestCase):
+    def test_words_of_a_form_are_text_and_never_code(self):
+        import socket, urllib.request
+        x = '"><img src=x onerror=1>'
+        f = {"name": x, "label": x, "type": "select", "options": [x], "hint": x, "when": [x, x]}
+        form = {"title": x, "intro": x, "nav": [x], "footer": [x], "pages": [{"title": x, "fields": [f, {**f, "type": "radio"}, {**f, "type": "text"}]}]}
+        with tempfile.TemporaryDirectory() as d, socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+            s.close()
+            Path(d, "form.json").write_text(json.dumps(form))
+            site = subprocess.Popen([sys.executable, ROOT / "bench/site.py", str(port), Path(d, "form.json"), Path(d, "db.json")])
+            self.addCleanup(lambda: (site.kill(), site.wait()))
+            time.sleep(1)
+            for path, data in (("", None), ("new", b"")):          # the first page, then the page with the questions
+                r = urllib.request.Request(f"http://127.0.0.1:{port}/{path}", data=data, headers={"User-Agent": "Mozilla/5.0"})
+                got = urllib.request.urlopen(r, timeout=10).read().decode()
+                self.assertIn("&lt;img", got)
+                self.assertNotIn("<img", got)
 
 
 class HelperTests(unittest.TestCase):

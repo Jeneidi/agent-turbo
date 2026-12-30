@@ -44,19 +44,20 @@ def serve_page(port, page, db_path):
 
 
 def serve(port, form, db_path):
-    db, drafts = [], {}
+    db, drafts, esc = [], {}, html.escape
+    title = esc(form["title"])
     links = "".join(f'<a href="/">{html.escape(t)}</a>' for t in form["nav"])
     foot = "".join(f'<li><a href="/">{html.escape(t)}</a></li>' for t in form["footer"])
 
     def field(f, val, err):
-        n, lab = f["name"], html.escape(f["label"])
+        n, lab = esc(f["name"]), esc(f["label"])
         e = f'<span class="err" role="alert">{html.escape(err)}</span>' if err else ""
         if f["type"] == "select":
-            opts = "".join(f'<option value="{o}"{" selected" if o == val else ""}>{o}</option>' for o in [""] + f["options"])
+            opts = "".join(f'<option value="{esc(o)}"{" selected" if o == val else ""}>{esc(o)}</option>' for o in [""] + f["options"])
             ctl = f'<label>{lab}<select name="{n}">{opts}</select></label>'
         elif f["type"] == "radio":
             ctl = f"<fieldset><legend>{lab}</legend>" + "".join(
-                f'<label><input type="radio" name="{n}" value="{o}"{" checked" if o == val else ""}>{o}</label>' for o in f["options"]) + "</fieldset>"
+                f'<label><input type="radio" name="{n}" value="{esc(o)}"{" checked" if o == val else ""}>{esc(o)}</label>' for o in f["options"]) + "</fieldset>"
         elif f["type"] == "checkbox":
             ctl = f'<label><input type="checkbox" name="{n}" value="yes"{" checked" if val == "yes" else ""}>{lab}</label>'
         elif f["type"] == "textarea":
@@ -65,7 +66,7 @@ def serve(port, form, db_path):
             ctl = f'<label>{lab}<input type="text" name="{n}" value="{html.escape(val)}"></label>'
         hint = f'<p>{html.escape(f["hint"])}</p>' if f.get("hint") else ""
         when = f.get("when")
-        hide = f' data-when="{when[0]}" data-is="{when[1]}" hidden' if when else ""
+        hide = f' data-when="{esc(when[0])}" data-is="{esc(when[1])}" hidden' if when else ""
         return f"<div{hide}>{ctl}{hint}{e}</div>"
 
     script = """<script>
@@ -78,8 +79,8 @@ document.addEventListener('change',sync);sync()</script>"""
         def log_message(self, *a): pass
 
         def page(self, body, sid=None):
-            out = (f'<!doctype html><title>{form["title"]}</title><style>{CSS}</style><header><nav>{links}</nav></header>'
-                   f'<main><h1>{form["title"]}</h1>{body}</main><footer><ul>{foot}</ul></footer>{script}').encode()
+            out = (f'<!doctype html><title>{title}</title><style>{CSS}</style><header><nav>{links}</nav></header>'
+                   f'<main><h1>{title}</h1>{body}</main><footer><ul>{foot}</ul></footer>{script}').encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(out)))
@@ -99,7 +100,7 @@ document.addEventListener('change',sync);sync()</script>"""
             p = pages[i]
             body = "".join(field(f, d.get(f["name"], ""), errs.get(f["name"])) for f in p["fields"])
             top = '<p class="err" role="alert">Please fix the errors below.</p>' if errs else ""
-            self.page(f'<p>Step {i+1} of {len(pages)+1}</p><h2>{p["title"]}</h2>{top}<form method="post" action="/s/{sid}/{i}">{body}<button>Continue</button></form>')
+            self.page(f'<p>Step {i+1} of {len(pages)+1}</p><h2>{esc(p["title"])}</h2>{top}<form method="post" action="/s/{sid}/{i}">{body}<button>Continue</button></form>')
 
         def do_GET(self):
             u = urlparse(self.path).path.strip("/").split("/")
@@ -107,7 +108,7 @@ document.addEventListener('change',sync);sync()</script>"""
                 return self.step(u[1], int(u[2]))
             if u[0] == "done":
                 return self.page(f"<h2>Thank you</h2><p>Your confirmation code is <strong>{html.escape(u[1])}</strong>.</p><p><a href='/'>Start another</a></p>")
-            self.page(f'<p>{form["intro"]}</p><form method="post" action="/new"><button>Start</button></form>')
+            self.page(f'<p>{esc(form["intro"])}</p><form method="post" action="/new"><button>Start</button></form>')
 
         def do_POST(self):
             if re.search("curl|python|node|wget", self.headers.get("User-Agent", "-"), re.I):
